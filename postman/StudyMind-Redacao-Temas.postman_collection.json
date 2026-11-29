@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "83370fc2-b327-4090-b962-eb439c245456",
     "name": "StudyMind Redação — Temas personalizados",
-    "description": "Tema digitado pelo aluno (POST /temas/personalizados).\n\nPreencha as variáveis email e senha com uma conta local já verificada e rode pelo Runner, na ordem.\nCada execução cria 1 tema novo (conta no limite de 10 por dia). Não gasta correção nem chama o Gemini.",
+    "description": "Tema digitado pelo aluno (POST /temas/personalizados) e repertórios sugeridos por tema (GET /temas/{id}/repertorios).\n\nPreencha as variáveis email e senha com uma conta local já verificada e rode pelo Runner, na ordem.\nCada execução cria 1 tema novo (conta no limite de 10 por dia). Não gasta correção nem chama o Gemini.\nOs itens 7 a 14 precisam da V27 (tema_problemas) aplicada.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -368,6 +368,342 @@
           }
         }
       ]
+    },
+    {
+      "name": "7. Guarda o id de um tema oficial",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/temas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "temas"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+              "const oficial = pm.response.json().find(t => t.titulo === \"O estigma associado às doenças mentais na sociedade brasileira\");",
+              "pm.test(\"Tema de 2020 está na lista\", () => pm.expect(oficial).to.not.be.undefined);",
+              "pm.collectionVariables.set(\"temaOficialId\", oficial.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Repertórios do tema oficial (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/temas/{{temaOficialId}}/repertorios",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "temas",
+            "{{temaOficialId}}",
+            "repertorios"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+              "const corpo = pm.response.json();",
+              "pm.test(\"Problema principal é saúde mental\", () => pm.expect(corpo.problemas[0].slug).to.eql(\"saude-mental\"));",
+              "pm.test(\"Traz repertórios\", () => pm.expect(corpo.repertorios.itens.length).to.be.above(0));",
+              "pm.test(\"Página padrão de 20\", () => pm.expect(corpo.repertorios.tamanho).to.eql(20));",
+              "pm.test(\"Sem códigos repetidos\", () => {",
+              "    const codigos = corpo.repertorios.itens.map(r => r.codigo);",
+              "    pm.expect(new Set(codigos).size).to.eql(codigos.length);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Repertórios com page e size (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/temas/{{temaOficialId}}/repertorios?page=0&size=2",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "temas",
+            "{{temaOficialId}}",
+            "repertorios"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "0"
+            },
+            {
+              "key": "size",
+              "value": "2"
+            }
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+              "const pagina = pm.response.json().repertorios;",
+              "pm.test(\"No máximo 2 itens\", () => pm.expect(pagina.itens.length).to.be.at.most(2));",
+              "pm.test(\"Tamanho 2\", () => pm.expect(pagina.tamanho).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Repertórios do tema personalizado vêm vazios (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/temas/{{temaId}}/repertorios",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "temas",
+            "{{temaId}}",
+            "repertorios"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+              "const corpo = pm.response.json();",
+              "pm.test(\"Sem problemas\", () => pm.expect(corpo.problemas).to.eql([]));",
+              "pm.test(\"Sem repertórios\", () => pm.expect(corpo.repertorios.totalItens).to.eql(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Tema inexistente (404)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/temas/00000000-0000-0000-0000-000000000000/repertorios",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "temas",
+            "00000000-0000-0000-0000-000000000000",
+            "repertorios"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Id malformado (400)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/temas/nao-e-uuid/repertorios",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "temas",
+            "nao-e-uuid",
+            "repertorios"
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Size acima de 50 (400)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/temas/{{temaOficialId}}/repertorios?size=51",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "temas",
+            "{{temaOficialId}}",
+            "repertorios"
+          ],
+          "query": [
+            {
+              "key": "size",
+              "value": "51"
+            }
+          ]
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Repertórios sem login (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/temas/{{temaOficialId}}/repertorios",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "temas",
+            "{{temaOficialId}}",
+            "repertorios"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
     }
   ],
   "variable": [
@@ -397,6 +733,10 @@
     },
     {
       "key": "temaId",
+      "value": ""
+    },
+    {
+      "key": "temaOficialId",
       "value": ""
     }
   ]
