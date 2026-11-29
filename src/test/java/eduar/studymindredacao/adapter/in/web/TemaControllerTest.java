@@ -3,14 +3,29 @@ package eduar.studymindredacao.adapter.in.web;
 import eduar.studymindredacao.adapter.in.web.security.LimitadorDeTentativas;
 import eduar.studymindredacao.adapter.in.web.security.SecurityConfig;
 import eduar.studymindredacao.application.usecase.CriarTemaPersonalizadoService;
+import eduar.studymindredacao.application.usecase.ListarRepertoriosDoTemaService;
+import eduar.studymindredacao.application.usecase.ListagemRepertorios;
+import eduar.studymindredacao.application.usecase.RepertoriosDoTema;
 import eduar.studymindredacao.application.usecase.ListarTemasPossiveisService;
 import eduar.studymindredacao.application.usecase.ListarTemasService;
 import eduar.studymindredacao.application.usecase.ValidarSessaoService;
 import eduar.studymindredacao.domain.exception.LimiteTemasPersonalizadosException;
+import eduar.studymindredacao.domain.exception.TemaNaoEncontradoException;
+import eduar.studymindredacao.domain.model.ConteudoDidatico;
 import eduar.studymindredacao.domain.model.DadosToken;
+import eduar.studymindredacao.domain.model.FiltroRepertoriosDoTema;
+import eduar.studymindredacao.domain.model.Fonte;
+import eduar.studymindredacao.domain.model.Pagina;
+import eduar.studymindredacao.domain.model.ProblemaSocial;
+import eduar.studymindredacao.domain.model.Repertorio;
 import eduar.studymindredacao.domain.model.Tema;
+import eduar.studymindredacao.domain.model.enums.FuncaoArgumentativa;
 import eduar.studymindredacao.domain.model.enums.OrigemTema;
+import eduar.studymindredacao.domain.model.enums.PapelRepertorio;
 import eduar.studymindredacao.domain.model.enums.Role;
+import eduar.studymindredacao.domain.model.enums.StatusVerificacao;
+import eduar.studymindredacao.domain.model.enums.TipoEntidade;
+import eduar.studymindredacao.domain.model.enums.TipoFonte;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +47,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,6 +80,8 @@ class TemaControllerTest {
     private ListarTemasPossiveisService listarTemasPossiveis;
     @MockitoBean
     private CriarTemaPersonalizadoService criarTemaPersonalizado;
+    @MockitoBean
+    private ListarRepertoriosDoTemaService listarRepertoriosDoTema;
     @MockitoBean
     private ValidarSessaoService validarSessao;
 
@@ -184,5 +202,114 @@ class TemaControllerTest {
                 .andExpect(jsonPath("$[0].id").value(meu.id().toString()))
                 .andExpect(jsonPath("$[0].origem").value("PERSONALIZADO"))
                 .andExpect(jsonPath("$[1].origem").value("ENEM_OFICIAL"));
+    }
+
+    // ---------- GET /temas/{id}/repertorios ----------
+
+    private static final ProblemaSocial SAUDE_MENTAL = new ProblemaSocial(null, "saude-mental", "Saúde mental", "saude");
+    private static final ProblemaSocial DISCRIMINACAO =
+            new ProblemaSocial(null, "discriminacao", "Discriminação", "raca-genero");
+
+    private static Repertorio repertorio(String codigo) {
+        return new Repertorio(
+                null, codigo, TipoEntidade.PERSON, PapelRepertorio.REPERTOIRE, "Nome", null, null, null, null,
+                new ConteudoDidatico("Ideia", "Lembre", "Como usar", "Exemplo", "Erro"),
+                null, null, List.of(FuncaoArgumentativa.EXPLAIN_CAUSE), List.of(), List.of(),
+                List.of(SAUDE_MENTAL),
+                List.of(new Fonte(TipoFonte.GENERAL, "Fonte", "https://exemplo.org")),
+                StatusVerificacao.VERIFIED, null, true
+        );
+    }
+
+    private static RepertoriosDoTema resultado(boolean limitado, Repertorio... itens) {
+        var pagina = new Pagina<>(List.of(itens), 0, 20, itens.length);
+        return new RepertoriosDoTema(List.of(SAUDE_MENTAL, DISCRIMINACAO), new ListagemRepertorios(pagina, limitado));
+    }
+
+    @Test
+    void repertoriosSemLoginResponde401() throws Exception {
+        mvc.perform(get("/temas/{id}/repertorios", UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
+
+        verify(listarRepertoriosDoTema, never()).listar(any(), any());
+    }
+
+    @Test
+    void repertoriosDevolveOsProblemasEAPaginaDoTema() throws Exception {
+        UUID temaId = UUID.randomUUID();
+        when(listarRepertoriosDoTema.listar(eq(usuarioId), any())).thenReturn(resultado(false, repertorio("REP-030")));
+
+        mvc.perform(autenticado(get("/temas/{id}/repertorios", temaId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.problemas[0].slug").value("saude-mental"))
+                .andExpect(jsonPath("$.problemas[0].nome").value("Saúde mental"))
+                .andExpect(jsonPath("$.problemas[0].macroeixo").value("saude"))
+                .andExpect(jsonPath("$.problemas[1].slug").value("discriminacao"))
+                .andExpect(jsonPath("$.repertorios.itens[0].codigo").value("REP-030"))
+                .andExpect(jsonPath("$.repertorios.totalItens").value(1))
+                .andExpect(jsonPath("$.repertorios.limitadoAoPlano").value(false));
+
+        verify(listarRepertoriosDoTema).listar(usuarioId, new FiltroRepertoriosDoTema(temaId, 0, 20));
+    }
+
+    @Test
+    void repertoriosRepassaPaginaETamanho() throws Exception {
+        UUID temaId = UUID.randomUUID();
+        when(listarRepertoriosDoTema.listar(eq(usuarioId), any())).thenReturn(resultado(false));
+
+        mvc.perform(autenticado(get("/temas/{id}/repertorios", temaId).param("page", "2").param("size", "5")))
+                .andExpect(status().isOk());
+
+        verify(listarRepertoriosDoTema).listar(usuarioId, new FiltroRepertoriosDoTema(temaId, 2, 5));
+    }
+
+    @Test
+    void repertoriosNoGratisVemComAFlagLigada() throws Exception {
+        when(listarRepertoriosDoTema.listar(eq(usuarioId), any())).thenReturn(resultado(true, repertorio("REP-030")));
+
+        mvc.perform(autenticado(get("/temas/{id}/repertorios", UUID.randomUUID())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.repertorios.limitadoAoPlano").value(true));
+    }
+
+    @Test
+    void repertoriosNaoExpoemIdsInternosDosProblemas() throws Exception {
+        when(listarRepertoriosDoTema.listar(eq(usuarioId), any())).thenReturn(resultado(false));
+
+        mvc.perform(autenticado(get("/temas/{id}/repertorios", UUID.randomUUID())))
+                .andExpect(jsonPath("$.problemas[0].id").doesNotExist());
+    }
+
+    @Test
+    void repertoriosDeTemaInexistenteOuDeOutroAlunoResponde404() throws Exception {
+        UUID temaId = UUID.randomUUID();
+        when(listarRepertoriosDoTema.listar(eq(usuarioId), any())).thenThrow(new TemaNaoEncontradoException(temaId));
+
+        mvc.perform(autenticado(get("/temas/{id}/repertorios", temaId)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void repertoriosComIdMalformadoResponde400SemChamarOServico() throws Exception {
+        mvc.perform(autenticado(get("/temas/{id}/repertorios", "nao-e-uuid")))
+                .andExpect(status().isBadRequest());
+
+        verify(listarRepertoriosDoTema, never()).listar(any(), any());
+    }
+
+    @Test
+    void repertoriosComTamanhoForaDoLimiteResponde400SemChamarOServico() throws Exception {
+        mvc.perform(autenticado(get("/temas/{id}/repertorios", UUID.randomUUID()).param("size", "51")))
+                .andExpect(status().isBadRequest());
+
+        verify(listarRepertoriosDoTema, never()).listar(any(), any());
+    }
+
+    @Test
+    void repertoriosComPaginaNegativaResponde400SemChamarOServico() throws Exception {
+        mvc.perform(autenticado(get("/temas/{id}/repertorios", UUID.randomUUID()).param("page", "-1")))
+                .andExpect(status().isBadRequest());
+
+        verify(listarRepertoriosDoTema, never()).listar(any(), any());
     }
 }
