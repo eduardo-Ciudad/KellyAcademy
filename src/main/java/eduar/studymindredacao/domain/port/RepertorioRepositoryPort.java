@@ -1,6 +1,7 @@
 package eduar.studymindredacao.domain.port;
 
 import eduar.studymindredacao.domain.model.FiltroRepertorio;
+import eduar.studymindredacao.domain.model.FiltroRepertoriosDoTema;
 import eduar.studymindredacao.domain.model.Pagina;
 import eduar.studymindredacao.domain.model.Repertorio;
 
@@ -18,6 +19,14 @@ public interface RepertorioRepositoryPort {
     default Pagina<Repertorio> buscar(FiltroRepertorio filtro) {
         return buscar(filtro, false);
     }
+
+    /**
+     * Página de repertórios ativos ligados aos problemas sociais do tema (tema_problemas, V27).
+     * Ordem: pelo problema mais importante do tema a que o repertório pertence, depois alfabética do nome.
+     * Um repertório ligado a mais de um problema do tema aparece uma vez só. Tema sem vínculo: página vazia.
+     * Com somenteLiberadosNoGratis, só entram os liberados no Grátis (mesma regra de liberadoNoGratis).
+     */
+    Pagina<Repertorio> buscarPorTema(FiltroRepertoriosDoTema filtro, boolean somenteLiberadosNoGratis);
 
     /**
      * Se o repertório ativo com este código é um dos liberados no Grátis: um por problema social,

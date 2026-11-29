@@ -49,6 +49,23 @@ interface RepertorioJpaRepository extends JpaRepository<RepertorioEntity, UUID> 
               AND (NOT CAST(:somenteGratis AS boolean) OR r.id IN (
             """ + LIBERADOS_NO_GRATIS + "))";
 
+    /**
+     * Repertórios ligados aos problemas do tema. A subconsulta junta os problemas do tema e guarda, por repertório,
+     * a menor ordem (o problema mais importante): assim não repete repertório e o principal vem primeiro.
+     */
+    String DO_TEMA = """
+            FROM repertorios r
+            JOIN (
+                SELECT rp.repertorio_id, MIN(tp.ordem) AS ordem
+                FROM repertorio_problemas rp
+                JOIN tema_problemas tp ON tp.problema_id = rp.problema_id
+                WHERE tp.tema_id = :temaId
+                GROUP BY rp.repertorio_id
+            ) vt ON vt.repertorio_id = r.id
+            WHERE r.ativo
+              AND (NOT CAST(:somenteGratis AS boolean) OR r.id IN (
+            """ + LIBERADOS_NO_GRATIS + "))";
+
     /** Ids da página, em ordem alfabética do nome (sem acento) e depois pelo código. */
     @Query(nativeQuery = true, value = "SELECT r.id FROM repertorios r " + FILTROS
             + " ORDER BY unaccent(lower(r.nome)), r.codigo LIMIT :limite OFFSET :inicio")
@@ -69,6 +86,18 @@ interface RepertorioJpaRepository extends JpaRepository<RepertorioEntity, UUID> 
                 @Param("problema") String problema,
                 @Param("busca") String busca,
                 @Param("somenteGratis") boolean somenteGratis);
+
+    /** Ids da página do tema: pelo problema mais importante, depois alfabética do nome e pelo código. */
+    @Query(nativeQuery = true, value = "SELECT r.id " + DO_TEMA
+            + " ORDER BY vt.ordem, unaccent(lower(r.nome)), r.codigo LIMIT :limite OFFSET :inicio")
+    List<UUID> buscarIdsPorTema(@Param("temaId") UUID temaId,
+                                @Param("somenteGratis") boolean somenteGratis,
+                                @Param("limite") int limite,
+                                @Param("inicio") long inicio);
+
+    /** Total do tema, para montar a paginação. */
+    @Query(nativeQuery = true, value = "SELECT count(*) " + DO_TEMA)
+    long contarPorTema(@Param("temaId") UUID temaId, @Param("somenteGratis") boolean somenteGratis);
 
     /** Se o repertório ativo com este código está entre os liberados no Grátis. */
     @Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM repertorios r WHERE r.ativo AND r.codigo = :codigo"

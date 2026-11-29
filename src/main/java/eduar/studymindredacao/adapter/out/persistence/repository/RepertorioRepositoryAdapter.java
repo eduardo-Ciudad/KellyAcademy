@@ -3,6 +3,7 @@ package eduar.studymindredacao.adapter.out.persistence.repository;
 import eduar.studymindredacao.adapter.out.persistence.entity.RepertorioEntity;
 import eduar.studymindredacao.adapter.out.persistence.mapper.RepertorioPersistenceMapper;
 import eduar.studymindredacao.domain.model.FiltroRepertorio;
+import eduar.studymindredacao.domain.model.FiltroRepertoriosDoTema;
 import eduar.studymindredacao.domain.model.Pagina;
 import eduar.studymindredacao.domain.model.Repertorio;
 import eduar.studymindredacao.domain.port.RepertorioRepositoryPort;
@@ -37,6 +38,16 @@ public class RepertorioRepositoryAdapter implements RepertorioRepositoryPort {
         long total = repertorios.contar(tipo, funcao, filtro.macroeixo(), filtro.problema(), busca,
                 somenteLiberadosNoGratis);
 
+        return new Pagina<>(carregarNaOrdem(ids), filtro.pagina(), filtro.tamanho(), total);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Pagina<Repertorio> buscarPorTema(FiltroRepertoriosDoTema filtro, boolean somenteLiberadosNoGratis) {
+        long inicio = (long) filtro.pagina() * filtro.tamanho();
+        List<UUID> ids = repertorios.buscarIdsPorTema(filtro.temaId(), somenteLiberadosNoGratis,
+                filtro.tamanho(), inicio);
+        long total = repertorios.contarPorTema(filtro.temaId(), somenteLiberadosNoGratis);
         return new Pagina<>(carregarNaOrdem(ids), filtro.pagina(), filtro.tamanho(), total);
     }
 
