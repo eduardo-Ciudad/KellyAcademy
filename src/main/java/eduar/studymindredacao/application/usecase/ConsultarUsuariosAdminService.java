@@ -9,18 +9,21 @@ import eduar.studymindredacao.domain.model.admin.UsuarioDetalheAdmin;
 import eduar.studymindredacao.domain.model.admin.UsuarioDetalheAdmin.CompetenciaMaisFraca;
 import eduar.studymindredacao.domain.model.admin.UsuarioDetalheAdmin.UsoHoje;
 import eduar.studymindredacao.domain.model.admin.UsuarioResumoAdmin;
-import eduar.studymindredacao.domain.model.enums.Plano;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
+import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.StatusAssinatura;
 import eduar.studymindredacao.domain.port.AssinaturaRepositoryPort;
 import eduar.studymindredacao.domain.port.ConcessaoProRepositoryPort;
 import eduar.studymindredacao.domain.port.PainelAdminQueryPort;
+import eduar.studymindredacao.domain.port.UsoIAMensalRepositoryPort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -37,6 +40,7 @@ public class ConsultarUsuariosAdminService {
     static final int ULTIMAS_REDACOES = 20;
 
     private final PainelAdminQueryPort painel;
+    private final UsoIAMensalRepositoryPort usoMensal;
     private final AssinaturaRepositoryPort assinaturas;
     private final ConcessaoProRepositoryPort concessoes;
     private final ConsultarPlanoService consultarPlano;
@@ -46,6 +50,7 @@ public class ConsultarUsuariosAdminService {
 
     public ConsultarUsuariosAdminService(
             PainelAdminQueryPort painel,
+            UsoIAMensalRepositoryPort usoMensal,
             AssinaturaRepositoryPort assinaturas,
             ConcessaoProRepositoryPort concessoes,
             ConsultarPlanoService consultarPlano,
@@ -53,6 +58,7 @@ public class ConsultarUsuariosAdminService {
             Clock clock
     ) {
         this.painel = painel;
+        this.usoMensal = usoMensal;
         this.assinaturas = assinaturas;
         this.concessoes = concessoes;
         this.consultarPlano = consultarPlano;
@@ -79,8 +85,8 @@ public class ConsultarUsuariosAdminService {
         UsuarioResumoAdmin usuario = painel.buscarResumo(usuarioId, agora, statusComAcesso)
                 .orElseThrow(UsuarioNaoEncontradoException::new);
 
-        // O limite de hoje vem da mesma regra que barra o aluno de verdade (não do SQL do resumo)
-        Plano plano = consultarPlano.doUsuario(usuarioId);
+        // O limite vem da mesma regra que barra o aluno de verdade (não do SQL do resumo)
+        PlanoDoUsuario plano = consultarPlano.detalhar(usuarioId);
         List<ConcessaoPro> historico = concessoes.listarPorUsuario(usuarioId);
 
         return new UsuarioDetalheAdmin(
@@ -91,7 +97,7 @@ public class ConsultarUsuariosAdminService {
                 assinaturas.buscarStripeCustomerId(usuarioId).orElse(null),
                 historico.stream().filter(c -> !c.revogada()).findFirst().orElse(null),
                 historico,
-                usoHoje(painel.usoDoUsuarioNoDia(usuarioId, hoje), plano),
+                usoHoje(usuarioId, painel.usoDoUsuarioNoDia(usuarioId, hoje), YearMonth.from(hoje), plano),
                 painel.atividadeJulia(usuarioId),
                 painel.ultimasRedacoes(usuarioId, ULTIMAS_REDACOES)
         );
@@ -112,17 +118,30 @@ public class ConsultarUsuariosAdminService {
         return lista.stream().max(Comparator.comparing(Assinatura::criadoEm)).orElse(null);
     }
 
-    /** Os 3 recursos sempre, com o limite do plano atual (a Júlia tem limite próprio na política). */
-    private List<UsoHoje> usoHoje(Map<RecursoIA, Integer> usados, Plano plano) {
+    /**
+     * Os 3 recursos sempre. Correção e transcrição com o limite do plano e o uso do período dele (mês no Grátis,
+     * dia no Pro); a Júlia com o limite diário da política.
+     */
+    private List<UsoHoje> usoHoje(UUID usuarioId, Map<RecursoIA, Integer> usadosNoDia, YearMonth mes,
+                                  PlanoDoUsuario plano) {
         return Arrays.stream(RecursoIA.values())
-                .map(recurso -> new UsoHoje(recurso, usados.getOrDefault(recurso, 0), limite(recurso, plano)))
+                .map(recurso -> {
+                    if (recurso == RecursoIA.JULIA) {
+                        return new UsoHoje(recurso, usadosNoDia.getOrDefault(recurso, 0),
+                                politicaJulia.limiteDiario(), Periodo.DIA);
+                    }
+                    LimiteDeUso limite = consultarPlano.limite(plano, recurso);
+                    int usados = limite.periodo() == Periodo.MES
+                            ? usadosNoMes(usuarioId, recurso, mes)
+                            : usadosNoDia.getOrDefault(recurso, 0);
+                    return new UsoHoje(recurso, usados, limite.quantidade(), limite.periodo());
+                })
                 .toList();
     }
 
-    private int limite(RecursoIA recurso, Plano plano) {
-        return switch (recurso) {
-            case CORRECAO, TRANSCRICAO -> plano.limiteDiario(recurso);
-            case JULIA -> politicaJulia.limiteDiario();
-        };
+    private int usadosNoMes(UUID usuarioId, RecursoIA recurso, YearMonth mes) {
+        return recurso == RecursoIA.CORRECAO
+                ? usoMensal.contarCorrecoes(usuarioId, mes)
+                : usoMensal.contarTranscricoes(usuarioId, mes);
     }
 }
