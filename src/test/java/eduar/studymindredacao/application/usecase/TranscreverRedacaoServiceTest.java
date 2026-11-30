@@ -9,7 +9,9 @@ import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
 import eduar.studymindredacao.domain.exception.TranscricaoIAException;
 import eduar.studymindredacao.domain.model.ImagemRedacao;
 import eduar.studymindredacao.domain.model.ImagensDeTeste;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.ResultadoTranscricao;
+import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.model.enums.Plano;
 import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.port.TranscricaoIAPort;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
@@ -33,12 +36,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TranscreverRedacaoServiceTest {
-    private static final int LIMITE = 2; // Plano.GRATIS
+    private static final int LIMITE = 2; // limite por dia genérico dos testes de fluxo; os do plano ficam no fim
     private static final int LIMITE_PRO = 10;
     private static final int LIMITE_GLOBAL = 30;
     // 01:30 UTC do dia 29 = 22:30 do dia 28 em São Paulo
@@ -48,11 +52,16 @@ class TranscreverRedacaoServiceTest {
     private final UUID alunoId = UUID.randomUUID();
     private final UsoIADiarioEmMemoria uso = new UsoIADiarioEmMemoria();
     private final UsoIAGlobalEmMemoria global = new UsoIAGlobalEmMemoria();
+    private final UsoIAMensalEmMemoria mensal = new UsoIAMensalEmMemoria();
     private final TranscricaoIAFake ia = new TranscricaoIAFake();
     private final ConsultarPlanoService planos = mock(ConsultarPlanoService.class);
 
     {
-        when(planos.doUsuario(any())).thenReturn(Plano.GRATIS);
+        limiteDeTranscricao(LimiteDeUso.porDia(LIMITE));
+    }
+
+    private void limiteDeTranscricao(LimiteDeUso limite) {
+        when(planos.limite(any(UUID.class), eq(RecursoIA.TRANSCRICAO))).thenReturn(limite);
     }
 
     private final TranscreverRedacaoService service = novoServico(ia, LimitadoresDeTeste.padrao(), LIMITE_GLOBAL);
@@ -60,7 +69,7 @@ class TranscreverRedacaoServiceTest {
 
     private TranscreverRedacaoService novoServico(TranscricaoIAPort transcricaoIA, LimitadorConcorrenciaIA limitador,
                                                   int tetoGlobal) {
-        return new TranscreverRedacaoService(uso, transcricaoIA, new ReservadorCotaIA(global, uso, new UsoIAMensalEmMemoria()), limitador,
+        return new TranscreverRedacaoService(uso, transcricaoIA, new ReservadorCotaIA(global, uso, mensal), limitador,
                 planos, RELOGIO, tetoGlobal);
     }
 
@@ -106,7 +115,7 @@ class TranscreverRedacaoServiceTest {
     }
 
     @Test
-    void gratisBloqueiaATerceiraTranscricaoDoDiaSemChamarAIA() {
+    void bloqueiaATerceiraTranscricaoDoDiaSemChamarAIA() {
         for (int i = 0; i < LIMITE; i++) {
             service.transcrever(alunoId, List.of(foto));
         }
@@ -256,8 +265,39 @@ class TranscreverRedacaoServiceTest {
     // ---------- limite por plano ----------
 
     @Test
-    void proFazATerceiraEEBarradoSoNaDecimaPrimeira() {
-        when(planos.doUsuario(alunoId)).thenReturn(Plano.PRO);
+    void gratisTranscreveDuasNoMesEEBarradoNaTerceiraComPeriodoMes() {
+        limiteDeTranscricao(Plano.GRATIS.limite(RecursoIA.TRANSCRICAO));
+        mensal.reservarTranscricao(alunoId, YearMonth.from(HOJE_EM_SP), 2); // uma em outro dia do mês
+
+        service.transcrever(alunoId, List.of(foto));
+
+        assertThatThrownBy(() -> service.transcrever(alunoId, List.of(foto)))
+                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                    assertThat(e.getLimite()).isEqualTo(2);
+                    assertThat(e.getPeriodo()).isEqualTo(Periodo.MES);
+                });
+        assertThat(mensal.contarTranscricoes(alunoId, YearMonth.from(HOJE_EM_SP))).isEqualTo(2);
+        assertThat(ia.chamadas()).hasSize(1);
+    }
+
+    @Test
+    void proNovoEBarradoNaQuartaDoDia() {
+        limiteDeTranscricao(Plano.PRO.limite(RecursoIA.TRANSCRICAO));
+        for (int i = 0; i < 3; i++) {
+            service.transcrever(alunoId, List.of(foto));
+        }
+
+        assertThatThrownBy(() -> service.transcrever(alunoId, List.of(foto)))
+                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                    assertThat(e.getLimite()).isEqualTo(3);
+                    assertThat(e.getPeriodo()).isEqualTo(Periodo.DIA);
+                });
+        assertThat(mensal.contarTranscricoes(alunoId, YearMonth.from(HOJE_EM_SP))).isZero();
+    }
+
+    @Test
+    void proAnteriorAoCorteFazATerceiraEEBarradoSoNaDecimaPrimeira() {
+        limiteDeTranscricao(Plano.LIMITE_PRO_ANTERIOR);
 
         for (int i = 0; i < LIMITE_PRO; i++) {
             service.transcrever(alunoId, List.of(foto));
@@ -280,7 +320,7 @@ class TranscreverRedacaoServiceTest {
 
     @Test
     void falhaAoConsultarOPlanoNaoReservaVaga() {
-        when(planos.doUsuario(alunoId)).thenThrow(new IllegalStateException("banco fora"));
+        when(planos.limite(alunoId, RecursoIA.TRANSCRICAO)).thenThrow(new IllegalStateException("banco fora"));
 
         assertThatThrownBy(() -> service.transcrever(alunoId, List.of(foto)))
                 .isInstanceOf(IllegalStateException.class);
