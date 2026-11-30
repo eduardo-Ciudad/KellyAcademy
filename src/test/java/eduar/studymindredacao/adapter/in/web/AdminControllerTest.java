@@ -26,6 +26,7 @@ import eduar.studymindredacao.domain.model.admin.VisaoGeralAdmin;
 import eduar.studymindredacao.domain.model.enums.CicloAssinatura;
 import eduar.studymindredacao.domain.model.enums.OrigemRedacao;
 import eduar.studymindredacao.domain.model.enums.Plano;
+import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.Role;
 import eduar.studymindredacao.domain.model.enums.StatusAssinatura;
@@ -273,7 +274,7 @@ class AdminControllerTest {
         var aberta = concessao();
         var detalhe = new UsuarioDetalheAdmin(resumo(), 720, new CompetenciaMaisFraca(3, 93.333), assinatura,
                 "cus_123", aberta, List.of(aberta),
-                List.of(new UsoHoje(RecursoIA.CORRECAO, 4, 10)), new AtividadeJulia(2, 9),
+                List.of(new UsoHoje(RecursoIA.CORRECAO, 4, 10, Periodo.DIA)), new AtividadeJulia(2, 9),
                 List.of(new RedacaoAdmin(UUID.randomUUID(), AGORA.minusDays(1), "Tema X", OrigemRedacao.MANUSCRITO,
                         StatusRedacao.AVALIADA, 720)));
         when(consultarUsuarios.detalhar(ALUNO)).thenReturn(detalhe);
@@ -289,6 +290,7 @@ class AdminControllerTest {
                 .andExpect(jsonPath("$.assinatura.cancelarNoFimDoPeriodo").value(true))
                 .andExpect(jsonPath("$.assinatura.stripeCustomerId").value("cus_123"))
                 .andExpect(jsonPath("$.usoHoje[0].limite").value(10))
+                .andExpect(jsonPath("$.usoHoje[0].periodo").value("DIA"))
                 .andExpect(jsonPath("$.julia.mensagens").value(9))
                 .andExpect(jsonPath("$.redacoes[0].origem").value("MANUSCRITO"))
                 .andExpect(jsonPath("$.redacoes[0].nota").value(720))
