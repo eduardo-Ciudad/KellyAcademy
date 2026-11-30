@@ -48,6 +48,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -156,14 +157,20 @@ public class GlobalExceptionHandler {
                 .body(problema);
     }
 
-    // 429 + Retry-After com os segundos até a meia-noite (no fuso da aplicação), quando o limite zera
+    // 429 + Retry-After com os segundos até o limite zerar (meia-noite ou dia 1º, no fuso da aplicação)
     @ExceptionHandler(LimiteDiarioAtingidoException.class)
     public ResponseEntity<ProblemDetail> limiteDiario(LimiteDiarioAtingidoException ex) {
+        OffsetDateTime agora = OffsetDateTime.now(clock);
+        OffsetDateTime renovaEm = ex.getPeriodo().renovaEm(agora, clock.getZone());
+        long segundos = Math.max(1, Duration.between(agora, renovaEm).toSeconds());
+
         var problema = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
         problema.setProperty("limite", ex.getLimite());
         problema.setProperty("recurso", ex.getRecurso().name());
+        problema.setProperty("periodo", ex.getPeriodo().name());
+        problema.setProperty("renovaEm", renovaEm.toString());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header(HttpHeaders.RETRY_AFTER, String.valueOf(segundosAteAmanha()))
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(segundos))
                 .body(problema);
     }
 
