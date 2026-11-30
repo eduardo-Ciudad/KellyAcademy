@@ -131,6 +131,30 @@ class PainelAdminQueryAdapterIntegrationTest {
                 .executeUpdate();
     }
 
+    private void assinaturaCriadaEm(UUID usuarioId, OffsetDateTime criadaEm, OffsetDateTime fim) {
+        em.createNativeQuery("""
+                        INSERT INTO assinaturas (usuario_id, stripe_subscription_id, ciclo, status, periodo_atual_fim,
+                                                 criado_em, atualizado_em)
+                        VALUES (:usuario, :sub, 'MENSAL', 'ACTIVE', :fim, :criadaEm, :criadaEm)
+                        """)
+                .setParameter("usuario", usuarioId)
+                .setParameter("sub", "sub_" + UUID.randomUUID().toString().replace("-", ""))
+                .setParameter("fim", fim)
+                .setParameter("criadaEm", criadaEm)
+                .executeUpdate();
+    }
+
+    private void usoDoMes(UUID usuarioId, LocalDate mes, int correcoes) {
+        em.createNativeQuery("""
+                        INSERT INTO uso_ia_mensal (usuario_id, mes, qtd_correcoes)
+                        VALUES (:usuario, :mes, :correcoes)
+                        """)
+                .setParameter("usuario", usuarioId)
+                .setParameter("mes", mes)
+                .setParameter("correcoes", correcoes)
+                .executeUpdate();
+    }
+
     private void concessao(UUID usuarioId, OffsetDateTime inicio, OffsetDateTime fim, boolean revogada) {
         String revogacao = revogada
                 ? "CAST(:inicio AS timestamptz) + INTERVAL '1 hour', :usuario, 'Fim do teste'"
@@ -255,19 +279,62 @@ class PainelAdminQueryAdapterIntegrationTest {
     }
 
     @Test
-    void noLimiteComparaComOLimiteDoPlanoDeCadaAluno() {
-        UUID gratisNoLimite = usuario(DE, true);
-        usoDoDia(gratisNoLimite, 3, 0, 0);
-        UUID gratisAbaixo = usuario(DE, true);
-        usoDoDia(gratisAbaixo, 2, 0, 0);
-        UUID proAbaixo = usuario(DE, true);
-        concessao(proAbaixo, AGORA.minusDays(1), AGORA.plusDays(30), false);
-        usoDoDia(proAbaixo, 3, 0, 0);
-        UUID proNoLimite = usuario(DE, true);
-        assinatura(proNoLimite, "ACTIVE", AGORA.plusDays(20));
-        usoDoDia(proNoLimite, 10, 0, 0);
+    void noLimiteUsaOMesNoGratisEODiaNoPro() {
+        LocalDate marco = DIA.withDayOfMonth(1);
+        UUID gratisNoLimiteDoMes = usuario(DE, true);
+        usoDoMes(gratisNoLimiteDoMes, marco, 4);
+        UUID gratisAbaixoNoMes = usuario(DE, true);
+        usoDoMes(gratisAbaixoNoMes, marco, 3);
+        usoDoDia(gratisAbaixoNoMes, 3, 0, 0); // o dia não conta para o Grátis
+        UUID gratisNoLimiteNoutroMes = usuario(DE, true);
+        usoDoMes(gratisNoLimiteNoutroMes, marco.minusMonths(1), 4);
+        UUID proNovoNoLimite = usuario(DE, true);
+        concessao(proNovoNoLimite, AGORA.minusDays(1), AGORA.plusDays(30), false);
+        usoDoDia(proNovoNoLimite, 3, 0, 0);
+        UUID proNovoAbaixo = usuario(DE, true);
+        assinaturaCriadaEm(proNovoAbaixo, AGORA.minusDays(1), AGORA.plusDays(20));
+        usoDoDia(proNovoAbaixo, 2, 0, 0);
 
-        assertThat(painel.contarNoLimiteDeCorrecoes(DIA, 3, 10, AGORA, COM_ACESSO)).isEqualTo(2);
+        assertThat(painel.contarNoLimiteDeCorrecoes(DIA, 4, 3, 10, AGORA.minusDays(5), AGORA, COM_ACESSO))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void noLimiteDoProAnteriorAoCorteContinuaDez() {
+        OffsetDateTime corte = AGORA.minusDays(5);
+        UUID anteriorAbaixo = usuario(DE, true);
+        assinaturaCriadaEm(anteriorAbaixo, corte.minusDays(30), AGORA.plusDays(20));
+        usoDoDia(anteriorAbaixo, 3, 0, 0);
+        UUID anteriorNoLimite = usuario(DE, true);
+        assinaturaCriadaEm(anteriorNoLimite, corte.minusDays(30), AGORA.plusDays(20));
+        usoDoDia(anteriorNoLimite, 10, 0, 0);
+        UUID concessaoAnteriorNoLimite = usuario(DE, true);
+        concessao(concessaoAnteriorNoLimite, corte.minusDays(1), AGORA.plusDays(30), false);
+        usoDoDia(concessaoAnteriorNoLimite, 10, 0, 0);
+        UUID concessaoAnteriorAbaixo = usuario(DE, true);
+        concessao(concessaoAnteriorAbaixo, corte.minusDays(1), AGORA.plusDays(30), false);
+        usoDoDia(concessaoAnteriorAbaixo, 3, 0, 0);
+
+        assertThat(painel.contarNoLimiteDeCorrecoes(DIA, 4, 3, 10, corte, AGORA, COM_ACESSO)).isEqualTo(2);
+    }
+
+    @Test
+    void assinaturaNovaValeMesmoComConcessaoAntiga() {
+        OffsetDateTime corte = AGORA.minusDays(5);
+        UUID aluno = usuario(DE, true);
+        concessao(aluno, corte.minusDays(10), AGORA.plusDays(30), false);
+        assinaturaCriadaEm(aluno, AGORA.minusDays(1), AGORA.plusDays(20));
+        usoDoDia(aluno, 3, 0, 0);
+
+        assertThat(painel.contarNoLimiteDeCorrecoes(DIA, 4, 3, 10, corte, AGORA, COM_ACESSO)).isEqualTo(1);
+    }
+
+    @Test
+    void semUsoNoDiaNemNoMesNinguemEstaNoLimite() {
+        UUID gratis = usuario(DE, true);
+        usoDoMes(gratis, DIA.withDayOfMonth(1), 0);
+
+        assertThat(painel.contarNoLimiteDeCorrecoes(DIA, 0, 3, 10, AGORA.minusDays(5), AGORA, COM_ACESSO)).isZero();
     }
 
     // ---------- uso de IA do dia ----------
