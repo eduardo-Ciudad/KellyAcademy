@@ -12,6 +12,7 @@ import eduar.studymindredacao.domain.model.admin.UsuarioDetalheAdmin.UsoHoje;
 import eduar.studymindredacao.domain.model.admin.UsuarioResumoAdmin;
 import eduar.studymindredacao.domain.model.enums.CicloAssinatura;
 import eduar.studymindredacao.domain.model.enums.OrigemRedacao;
+import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.model.enums.Plano;
 import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.Role;
@@ -20,6 +21,7 @@ import eduar.studymindredacao.domain.model.enums.StatusRedacao;
 import eduar.studymindredacao.domain.port.AssinaturaRepositoryPort;
 import eduar.studymindredacao.domain.port.ConcessaoProRepositoryPort;
 import eduar.studymindredacao.domain.port.PainelAdminQueryPort;
+import eduar.studymindredacao.domain.port.UsoIAMensalRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,6 +33,7 @@ import org.mockito.quality.Strictness;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -45,6 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -60,6 +64,8 @@ class ConsultarUsuariosAdminServiceTest {
     @Mock
     private PainelAdminQueryPort painel;
     @Mock
+    private UsoIAMensalRepositoryPort usoMensal;
+    @Mock
     private AssinaturaRepositoryPort assinaturas;
     @Mock
     private ConcessaoProRepositoryPort concessoes;
@@ -67,7 +73,7 @@ class ConsultarUsuariosAdminServiceTest {
     private final Clock clock = Clock.fixed(AGORA.toInstant(), SAO_PAULO);
 
     private ConsultarUsuariosAdminService comPlano(ConsultarPlanoService planos) {
-        return new ConsultarUsuariosAdminService(painel, assinaturas, concessoes, planos, JULIA, clock);
+        return new ConsultarUsuariosAdminService(painel, usoMensal, assinaturas, concessoes, planos, JULIA, clock);
     }
 
     private static UsuarioResumoAdmin resumo() {
@@ -132,22 +138,50 @@ class ConsultarUsuariosAdminServiceTest {
         assertThat(detalhe.concessoes()).isEmpty();
         assertThat(detalhe.redacoes()).isEmpty();
         assertThat(detalhe.usoHoje()).containsExactly(
-                new UsoHoje(RecursoIA.CORRECAO, 0, 3),
-                new UsoHoje(RecursoIA.TRANSCRICAO, 0, 2),
-                new UsoHoje(RecursoIA.JULIA, 0, 20));
+                new UsoHoje(RecursoIA.CORRECAO, 0, 4, Periodo.MES),
+                new UsoHoje(RecursoIA.TRANSCRICAO, 0, 2, Periodo.MES),
+                new UsoHoje(RecursoIA.JULIA, 0, 20, Periodo.DIA));
     }
 
     @Test
-    void usoDeHojeConsultaODiaDeSaoPauloEUsaOsLimitesDoPro() {
+    void proAnteriorAoCorteMostraOUsoDoDiaDeSaoPauloComDezPorDia() {
         when(painel.usoDoUsuarioNoDia(ALUNO, HOJE)).thenReturn(Map.of(
                 RecursoIA.CORRECAO, 4, RecursoIA.TRANSCRICAO, 1, RecursoIA.JULIA, 7));
 
         var detalhe = comPlano(PlanosDeTeste.pro()).detalhar(ALUNO);
 
         assertThat(detalhe.usoHoje()).containsExactly(
-                new UsoHoje(RecursoIA.CORRECAO, 4, 10),
-                new UsoHoje(RecursoIA.TRANSCRICAO, 1, 10),
-                new UsoHoje(RecursoIA.JULIA, 7, 20));
+                new UsoHoje(RecursoIA.CORRECAO, 4, 10, Periodo.DIA),
+                new UsoHoje(RecursoIA.TRANSCRICAO, 1, 10, Periodo.DIA),
+                new UsoHoje(RecursoIA.JULIA, 7, 20, Periodo.DIA));
+    }
+
+    @Test
+    void proNovoMostraTresPorDiaSemConsultarOMes() {
+        when(painel.usoDoUsuarioNoDia(ALUNO, HOJE)).thenReturn(Map.of(RecursoIA.CORRECAO, 2));
+
+        var detalhe = comPlano(PlanosDeTeste.proNovo()).detalhar(ALUNO);
+
+        assertThat(detalhe.usoHoje()).containsExactly(
+                new UsoHoje(RecursoIA.CORRECAO, 2, 3, Periodo.DIA),
+                new UsoHoje(RecursoIA.TRANSCRICAO, 0, 3, Periodo.DIA),
+                new UsoHoje(RecursoIA.JULIA, 0, 20, Periodo.DIA));
+        verifyNoInteractions(usoMensal);
+    }
+
+    @Test
+    void gratisMostraOUsoDoMesEAJuliaDoDia() {
+        when(painel.usoDoUsuarioNoDia(ALUNO, HOJE)).thenReturn(Map.of(
+                RecursoIA.CORRECAO, 1, RecursoIA.TRANSCRICAO, 1, RecursoIA.JULIA, 5));
+        when(usoMensal.contarCorrecoes(ALUNO, YearMonth.of(2026, 10))).thenReturn(3);
+        when(usoMensal.contarTranscricoes(ALUNO, YearMonth.of(2026, 10))).thenReturn(2);
+
+        var detalhe = comPlano(PlanosDeTeste.gratis()).detalhar(ALUNO);
+
+        assertThat(detalhe.usoHoje()).containsExactly(
+                new UsoHoje(RecursoIA.CORRECAO, 3, 4, Periodo.MES),
+                new UsoHoje(RecursoIA.TRANSCRICAO, 2, 2, Periodo.MES),
+                new UsoHoje(RecursoIA.JULIA, 5, 20, Periodo.DIA));
     }
 
     @Test
