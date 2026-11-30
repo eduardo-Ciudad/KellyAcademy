@@ -61,6 +61,29 @@ public class PainelAdminQueryAdapter implements PainelAdminQueryPort {
                            AND c.fim > :agora))
             """;
 
+    /**
+     * Pro que vem de antes da mudança de limites, com a mesma regra do ConsultarPlanoService: a assinatura vigente
+     * foi criada antes do corte; sem assinatura vigente, a concessão vigente começou antes dele.
+     * Só faz sentido junto com {@link #EXPRESSAO_PRO}; usa :agora, :statusComAcesso e :corte.
+     */
+    static final String EXPRESSAO_PRO_ANTERIOR = """
+            (EXISTS (SELECT 1 FROM assinaturas a
+                      WHERE a.usuario_id = u.id
+                        AND a.status IN (:statusComAcesso)
+                        AND a.periodo_atual_fim > :agora
+                        AND a.criado_em < :corte)
+             OR (NOT EXISTS (SELECT 1 FROM assinaturas a
+                              WHERE a.usuario_id = u.id
+                                AND a.status IN (:statusComAcesso)
+                                AND a.periodo_atual_fim > :agora)
+                 AND EXISTS (SELECT 1 FROM concessoes_pro c
+                              WHERE c.usuario_id = u.id
+                                AND c.revogada_em IS NULL
+                                AND c.inicio <= :agora
+                                AND c.fim > :agora
+                                AND c.inicio < :corte)))
+            """;
+
     /** Colunas do UsuarioResumoAdmin, na ordem lida por {@link #paraResumo(Object[])}. Reaproveitado na listagem. */
     static final String SELECT_RESUMO = """
             SELECT u.id, u.nome, u.email, u.role,
@@ -170,21 +193,31 @@ public class PainelAdminQueryAdapter implements PainelAdminQueryPort {
     }
 
     @Override
-    public long contarNoLimiteDeCorrecoes(LocalDate dia, int limiteGratis, int limitePro, OffsetDateTime agora,
+    public long contarNoLimiteDeCorrecoes(LocalDate dia, int limiteGratisNoMes, int limiteProNoDia,
+                                          int limiteProAnterior, OffsetDateTime corte, OffsetDateTime agora,
                                           Set<StatusAssinatura> statusComAcesso) {
         Objects.requireNonNull(dia, "dia é obrigatório");
+        requerer(corte, "corte");
         Query query = em.createNativeQuery("""
                 SELECT count(*)
-                  FROM uso_ia_diario d
-                  JOIN usuarios u ON u.id = d.usuario_id
-                 WHERE d.data = :dia
-                   AND d.qtd_correcoes >= CASE WHEN """ + EXPRESSAO_PRO + """
-                                               THEN :limitePro ELSE :limiteGratis END
+                  FROM usuarios u
+                  LEFT JOIN uso_ia_diario d ON d.usuario_id = u.id AND d.data = :dia
+                  LEFT JOIN uso_ia_mensal m ON m.usuario_id = u.id AND m.mes = :mes
+                 WHERE (d.qtd_correcoes > 0 OR m.qtd_correcoes > 0)
+                   AND CASE WHEN """ + EXPRESSAO_PRO + """
+                            THEN COALESCE(d.qtd_correcoes, 0) >= CASE WHEN """ + EXPRESSAO_PRO_ANTERIOR + """
+                                                                      THEN :limiteProAnterior
+                                                                      ELSE :limitePro END
+                            ELSE COALESCE(m.qtd_correcoes, 0) >= :limiteGratis
+                       END
                 """);
         pro(query, agora, statusComAcesso)
                 .setParameter("dia", dia)
-                .setParameter("limitePro", limitePro)
-                .setParameter("limiteGratis", limiteGratis);
+                .setParameter("mes", dia.withDayOfMonth(1))
+                .setParameter("corte", corte)
+                .setParameter("limitePro", limiteProNoDia)
+                .setParameter("limiteProAnterior", limiteProAnterior)
+                .setParameter("limiteGratis", limiteGratisNoMes);
         return longo(query.getSingleResult());
     }
 
