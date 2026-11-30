@@ -1,5 +1,6 @@
 package eduar.studymindredacao.domain.model.enums;
 
+import eduar.studymindredacao.domain.model.LimiteDeUso;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -58,5 +59,37 @@ class PlanoTest {
     @Test
     void liberaExigeRecurso() {
         assertThatThrownBy(() -> Plano.PRO.libera(null)).isInstanceOf(NullPointerException.class);
+    }
+
+    // ---------- limites com período ----------
+
+    @Test
+    void gratisTemQuatroCorrecoesEDuasTranscricoesPorMes() {
+        assertThat(Plano.GRATIS.limite(RecursoIA.CORRECAO)).isEqualTo(LimiteDeUso.porMes(4));
+        assertThat(Plano.GRATIS.limite(RecursoIA.TRANSCRICAO)).isEqualTo(LimiteDeUso.porMes(2));
+    }
+
+    @Test
+    void proTemTresCorrecoesETresTranscricoesPorDia() {
+        assertThat(Plano.PRO.limite(RecursoIA.CORRECAO)).isEqualTo(LimiteDeUso.porDia(3));
+        assertThat(Plano.PRO.limite(RecursoIA.TRANSCRICAO)).isEqualTo(LimiteDeUso.porDia(3));
+    }
+
+    @Test
+    void proAnteriorAoCorteContinuaComDezPorDia() {
+        assertThat(Plano.LIMITE_PRO_ANTERIOR).isEqualTo(LimiteDeUso.porDia(10));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Plano.class)
+    void limiteDaJuliaComPeriodoTambemNaoVemDoPlano(Plano plano) {
+        assertThatThrownBy(() -> plano.limite(RecursoIA.JULIA))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Plano.class)
+    void limiteComPeriodoExigeRecurso(Plano plano) {
+        assertThatThrownBy(() -> plano.limite(null)).isInstanceOf(NullPointerException.class);
     }
 }
