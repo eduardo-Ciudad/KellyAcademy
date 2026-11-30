@@ -96,7 +96,7 @@ class EnviarRedacaoServiceTest {
     private EnviarRedacaoService novoServico(RedacaoRepositoryPort repositorio, AvaliacaoIAPort ia,
                                              LimitadorConcorrenciaIA limitador, int tetoGlobal) {
         var concluir = new ConcluirAvaliacaoService(avaliacoes, repositorio, uso);
-        return new EnviarRedacaoService(temas, repositorio, ia, concluir, new ReservadorCotaIA(global, uso),
+        return new EnviarRedacaoService(temas, repositorio, ia, concluir, new ReservadorCotaIA(global, uso, new UsoIAMensalEmMemoria()),
                 limitador, planos, RELOGIO, tetoGlobal);
     }
 
