@@ -53,9 +53,13 @@ public interface PainelAdminQueryPort {
     /** Tokens de entrada + saída do dia: correção e transcrição (uso_ia_diario) e Júlia (mensagens no intervalo). */
     long tokensDoDia(LocalDate dia, OffsetDateTime inicioDoDia, OffsetDateTime fimDoDia);
 
-    /** Alunos cujas correções do dia já chegaram ao limite do próprio plano. */
-    long contarNoLimiteDeCorrecoes(LocalDate dia, int limiteGratis, int limitePro, OffsetDateTime agora,
-                                   Set<StatusAssinatura> statusComAcesso);
+    /**
+     * Alunos cujas correções já chegaram ao limite do próprio plano: Grátis pelas correções do mês de {@code dia};
+     * Pro pelas correções do dia, com {@code limiteProAnterior} para quem assinou (ou ganhou a concessão)
+     * antes de {@code corte}.
+     */
+    long contarNoLimiteDeCorrecoes(LocalDate dia, int limiteGratisNoMes, int limiteProNoDia, int limiteProAnterior,
+                                   OffsetDateTime corte, OffsetDateTime agora, Set<StatusAssinatura> statusComAcesso);
 
     /** Quantas avaliações do intervalo tiveram cada nota total (são múltiplos de 40, então poucas chaves). */
     Map<Integer, Long> contagemPorNota(OffsetDateTime de, OffsetDateTime ate);
