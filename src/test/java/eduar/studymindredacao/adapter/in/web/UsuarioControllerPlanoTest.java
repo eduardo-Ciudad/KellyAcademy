@@ -7,11 +7,14 @@ import eduar.studymindredacao.application.usecase.ConsultarPlanoService;
 import eduar.studymindredacao.application.usecase.ConsultarUsoDiarioService;
 import eduar.studymindredacao.application.usecase.GerenciarMeusTemasService;
 import eduar.studymindredacao.application.usecase.PlanoDoUsuario;
+import eduar.studymindredacao.application.usecase.UsoDiario;
 import eduar.studymindredacao.application.usecase.ValidarSessaoService;
 import eduar.studymindredacao.domain.model.Assinatura;
 import eduar.studymindredacao.domain.model.ConcessaoPro;
 import eduar.studymindredacao.domain.model.DadosToken;
 import eduar.studymindredacao.domain.model.enums.CicloAssinatura;
+import eduar.studymindredacao.domain.model.enums.Periodo;
+import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.Role;
 import eduar.studymindredacao.domain.model.enums.StatusAssinatura;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,6 +78,9 @@ class UsuarioControllerPlanoTest {
 
     @BeforeEach
     void abrirSessao() {
+        // Limite pela regra do próprio plano (Grátis por mês, Pro por dia); a regra do corte é testada no serviço
+        when(consultarPlano.limite(any(PlanoDoUsuario.class), any(RecursoIA.class))).thenAnswer(chamada ->
+                chamada.getArgument(0, PlanoDoUsuario.class).plano().limite(chamada.getArgument(1, RecursoIA.class)));
         usuarioId = UUID.randomUUID();
         jwt = "jwt-" + usuarioId;
         when(validarSessao.validar(jwt))
@@ -96,8 +102,10 @@ class UsuarioControllerPlanoTest {
         mvc.perform(get("/usuarios/me/plano").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plano").value("GRATIS"))
-                .andExpect(jsonPath("$.limites.correcoesPorDia").value(3))
-                .andExpect(jsonPath("$.limites.transcricoesPorDia").value(2))
+                .andExpect(jsonPath("$.limites.correcoes.quantidade").value(4))
+                .andExpect(jsonPath("$.limites.correcoes.periodo").value("MES"))
+                .andExpect(jsonPath("$.limites.transcricoes.quantidade").value(2))
+                .andExpect(jsonPath("$.limites.transcricoes.periodo").value("MES"))
                 .andExpect(jsonPath("$.recursos").isEmpty())
                 .andExpect(jsonPath("$.assinatura").doesNotExist());
     }
@@ -112,7 +120,8 @@ class UsuarioControllerPlanoTest {
         mvc.perform(get("/usuarios/me/plano").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plano").value("PRO"))
-                .andExpect(jsonPath("$.limites.correcoesPorDia").value(10))
+                .andExpect(jsonPath("$.limites.correcoes.quantidade").value(3))
+                .andExpect(jsonPath("$.limites.correcoes.periodo").value("DIA"))
                 .andExpect(jsonPath("$.recursos.length()").value(3))
                 .andExpect(jsonPath("$.assinatura.ciclo").value("MENSAL"))
                 .andExpect(jsonPath("$.assinatura.cancelarNoFimDoPeriodo").value(false))
@@ -135,5 +144,33 @@ class UsuarioControllerPlanoTest {
                 .andExpect(jsonPath("$.assinatura").doesNotExist())
                 .andExpect(content().string(not(containsString("Motivo interno do admin"))))
                 .andExpect(content().string(not(containsString(admin.toString()))));
+    }
+
+    // ---------- saldo do período ----------
+
+    @Test
+    void saldoDeCorrecoesDoGratisInformaOPeriodoDoMes() throws Exception {
+        var diaPrimeiro = OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.ofHours(-3));
+        when(consultarUsoDiario.consultar(usuarioId)).thenReturn(new UsoDiario(1, 4, 3, diaPrimeiro, Periodo.MES));
+
+        mvc.perform(get("/usuarios/me/correcoes-hoje").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usadas").value(1))
+                .andExpect(jsonPath("$.limite").value(4))
+                .andExpect(jsonPath("$.restantes").value(3))
+                .andExpect(jsonPath("$.periodo").value("MES"))
+                .andExpect(jsonPath("$.renovaEm").exists());
+    }
+
+    @Test
+    void saldoDeTranscricoesDoProInformaOPeriodoDoDia() throws Exception {
+        var meiaNoite = OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.ofHours(-3));
+        when(consultarUsoDiario.consultarTranscricoes(usuarioId))
+                .thenReturn(new UsoDiario(0, 3, 3, meiaNoite, Periodo.DIA));
+
+        mvc.perform(get("/usuarios/me/transcricoes-hoje").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.limite").value(3))
+                .andExpect(jsonPath("$.periodo").value("DIA"));
     }
 }
