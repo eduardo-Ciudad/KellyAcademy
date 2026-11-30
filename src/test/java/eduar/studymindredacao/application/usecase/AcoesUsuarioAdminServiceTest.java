@@ -15,6 +15,7 @@ import eduar.studymindredacao.domain.model.enums.TipoTokenUsuario;
 import eduar.studymindredacao.domain.port.ConcessaoProRepositoryPort;
 import eduar.studymindredacao.domain.port.TokenUsuarioRepositoryPort;
 import eduar.studymindredacao.domain.port.UsoIADiarioRepositoryPort;
+import eduar.studymindredacao.domain.port.UsoIAMensalRepositoryPort;
 import eduar.studymindredacao.domain.port.UsuarioRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import org.mockito.quality.Strictness;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -61,6 +63,8 @@ class AcoesUsuarioAdminServiceTest {
     @Mock
     private UsoIADiarioRepositoryPort usoDiario;
     @Mock
+    private UsoIAMensalRepositoryPort usoMensal;
+    @Mock
     private VerificacaoEmailService verificacaoEmail;
     @Mock
     private TokenUsuarioRepositoryPort tokens;
@@ -74,7 +78,7 @@ class AcoesUsuarioAdminServiceTest {
 
     @BeforeEach
     void criar() {
-        service = new AcoesUsuarioAdminService(usuarios, concessoes, consultarPlano, usoDiario, verificacaoEmail,
+        service = new AcoesUsuarioAdminService(usuarios, concessoes, consultarPlano, usoDiario, usoMensal, verificacaoEmail,
                 tokens, Clock.fixed(AGORA.toInstant(), SAO_PAULO));
         when(usuarios.buscarPorId(ADMIN)).thenReturn(Optional.of(conta(ADMIN, Role.ADMIN, true)));
         when(usuarios.buscarPorId(ALUNO)).thenReturn(Optional.of(conta(ALUNO, Role.ALUNO, false)));
@@ -243,12 +247,41 @@ class AcoesUsuarioAdminServiceTest {
     void zerarCotaPertoDaMeiaNoiteUtcAindaEhODiaDeSaoPaulo() {
         // 01h30 UTC de 28/10 = 22h30 de 27/10 em São Paulo
         var quaseMeiaNoite = OffsetDateTime.of(2026, 10, 28, 1, 30, 0, 0, ZoneOffset.UTC);
-        var noite = new AcoesUsuarioAdminService(usuarios, concessoes, consultarPlano, usoDiario, verificacaoEmail,
+        var noite = new AcoesUsuarioAdminService(usuarios, concessoes, consultarPlano, usoDiario, usoMensal, verificacaoEmail,
                 tokens, Clock.fixed(quaseMeiaNoite.toInstant(), SAO_PAULO));
 
         noite.zerarCotaHoje(ADMIN, ALUNO);
 
         verify(usoDiario).zerarContadores(ALUNO, LocalDate.of(2026, 10, 27));
+        verify(usoMensal).zerarContadores(ALUNO, YearMonth.of(2026, 10));
+    }
+
+    @Test
+    void zerarCotaLimpaODiaEOMes() {
+        service.zerarCotaHoje(ADMIN, ALUNO);
+
+        verify(usoDiario).zerarContadores(ALUNO, LocalDate.of(2026, 10, 27));
+        verify(usoMensal).zerarContadores(ALUNO, YearMonth.of(2026, 10));
+    }
+
+    @Test
+    void zerarComUsoSoNoMesDevolveVerdadeiro() {
+        when(usoDiario.zerarContadores(any(), any())).thenReturn(false);
+        when(usoMensal.zerarContadores(any(), any())).thenReturn(true);
+
+        assertThat(service.zerarCotaHoje(ADMIN, ALUNO)).isTrue();
+    }
+
+    @Test
+    void zerarNaViradaDoMesUsaOMesDeSaoPaulo() {
+        // 01h30 UTC de 01/11 = 22h30 de 31/10 em São Paulo
+        var viradaUtc = OffsetDateTime.of(2026, 11, 1, 1, 30, 0, 0, ZoneOffset.UTC);
+        var virada = new AcoesUsuarioAdminService(usuarios, concessoes, consultarPlano, usoDiario, usoMensal,
+                verificacaoEmail, tokens, Clock.fixed(viradaUtc.toInstant(), SAO_PAULO));
+
+        virada.zerarCotaHoje(ADMIN, ALUNO);
+
+        verify(usoMensal).zerarContadores(ALUNO, YearMonth.of(2026, 10));
     }
 
     @Test
