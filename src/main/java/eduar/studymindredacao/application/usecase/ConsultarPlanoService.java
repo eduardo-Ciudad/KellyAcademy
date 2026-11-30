@@ -2,10 +2,13 @@ package eduar.studymindredacao.application.usecase;
 
 import eduar.studymindredacao.domain.exception.RecursoExclusivoProException;
 import eduar.studymindredacao.domain.model.Assinatura;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.enums.Plano;
+import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.RecursoPro;
 import eduar.studymindredacao.domain.port.AssinaturaRepositoryPort;
 import eduar.studymindredacao.domain.port.ConcessaoProRepositoryPort;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -25,15 +28,52 @@ public class ConsultarPlanoService {
     private final AssinaturaRepositoryPort assinaturaRepository;
     private final ConcessaoProRepositoryPort concessaoRepository;
     private final Clock clock;
+    private final OffsetDateTime limitesNovosDesde;
 
+    /**
+     * @param limitesNovosDesde início dos limites atuais (ISO-8601 com fuso). Pro com assinatura ou concessão
+     *                          criada antes disso mantém Plano.LIMITE_PRO_ANTERIOR.
+     */
     public ConsultarPlanoService(
             AssinaturaRepositoryPort assinaturaRepository,
             ConcessaoProRepositoryPort concessaoRepository,
-            Clock clock
+            Clock clock,
+            @Value("${app.planos.limites-novos-desde}") String limitesNovosDesde
     ) {
         this.assinaturaRepository = assinaturaRepository;
         this.concessaoRepository = concessaoRepository;
         this.clock = clock;
+        this.limitesNovosDesde = OffsetDateTime.parse(
+                Objects.requireNonNull(limitesNovosDesde, "app.planos.limites-novos-desde é obrigatório"));
+    }
+
+    /**
+     * Limite do aluno para o recurso, com o período: Grátis por mês; Pro por dia; Pro que vem de antes
+     * da mudança de limites (assinatura criada ou concessão iniciada antes do corte) com o limite anterior.
+     * A Júlia não passa por aqui (PoliticaJulia).
+     */
+    public LimiteDeUso limite(UUID usuarioId, RecursoIA recurso) {
+        Objects.requireNonNull(recurso, "recurso é obrigatório");
+        return limite(detalhar(usuarioId), recurso);
+    }
+
+    /** Mesma regra, para quem já tem o plano detalhado em mãos (evita consultar o banco de novo). */
+    public LimiteDeUso limite(PlanoDoUsuario plano, RecursoIA recurso) {
+        Objects.requireNonNull(plano, "plano é obrigatório");
+        LimiteDeUso doPlano = plano.plano().limite(recurso);
+        if (plano.plano() == Plano.PRO && anteriorAoCorte(plano)) {
+            return Plano.LIMITE_PRO_ANTERIOR;
+        }
+        return doPlano;
+    }
+
+    private boolean anteriorAoCorte(PlanoDoUsuario plano) {
+        if (plano.assinaturaVigente() != null) {
+            OffsetDateTime criadaEm = plano.assinaturaVigente().criadoEm();
+            return criadaEm != null && criadaEm.isBefore(limitesNovosDesde);
+        }
+        OffsetDateTime inicio = plano.concessaoVigente().inicio();
+        return inicio != null && inicio.isBefore(limitesNovosDesde);
     }
 
     /** PRO se alguma assinatura ou concessão dá acesso agora; senão GRATIS. */
