@@ -48,15 +48,19 @@ class ConsultarVisaoGeralAdminServiceTest {
     /** 27/10/2026 15h em São Paulo. */
     private static final OffsetDateTime AGORA = OffsetDateTime.of(2026, 10, 27, 15, 0, 0, 0, ZoneOffset.ofHours(-3));
     private static final LocalDate HOJE = LocalDate.of(2026, 10, 27);
+    private static final OffsetDateTime CORTE = OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.ofHours(-3));
     private static final PoliticaJulia JULIA = PoliticaJulia.de(10, 500, 6, 24, 20, 100);
 
     @Mock
     private PainelAdminQueryPort painel;
+    @Mock
+    private ConsultarPlanoService consultarPlano;
 
     private ConsultarVisaoGeralAdminService service;
 
     @BeforeEach
     void criar() {
+        when(consultarPlano.limitesNovosDesde()).thenReturn(CORTE);
         service = criarCom(AGORA);
         when(painel.mediaNotas(any(), any())).thenReturn(Optional.empty());
         when(painel.ultimoEventoStripe()).thenReturn(Optional.empty());
@@ -70,7 +74,7 @@ class ConsultarVisaoGeralAdminServiceTest {
 
     private ConsultarVisaoGeralAdminService criarCom(OffsetDateTime agora) {
         Clock clock = Clock.fixed(agora.toInstant(), SAO_PAULO);
-        return new ConsultarVisaoGeralAdminService(painel, JULIA, 30, 40, clock);
+        return new ConsultarVisaoGeralAdminService(painel, consultarPlano, JULIA, 30, 40, clock);
     }
 
     // ---------- período ----------
@@ -130,7 +134,7 @@ class ConsultarVisaoGeralAdminServiceTest {
         when(painel.mediaNotas(any(), any())).thenReturn(Optional.of(612.5));
         when(painel.contarAssinantesPro(any(), any())).thenReturn(2L);
         when(painel.tokensDoDia(any(), any(), any())).thenReturn(98_000L);
-        when(painel.contarNoLimiteDeCorrecoes(any(), anyInt(), anyInt(), any(), any())).thenReturn(1L);
+        when(painel.contarNoLimiteDeCorrecoes(any(), anyInt(), anyInt(), anyInt(), any(), any(), any())).thenReturn(1L);
 
         var visao = service.consultar(30);
 
@@ -151,11 +155,19 @@ class ConsultarVisaoGeralAdminServiceTest {
     }
 
     @Test
-    void limiteDeCorrecoesUsaOsLimitesDosPlanos() {
+    void limiteDeCorrecoesUsaOsLimitesDosPlanosEADataDeCorte() {
         service.consultar(7);
 
-        verify(painel).contarNoLimiteDeCorrecoes(eq(HOJE), eq(Plano.GRATIS.limiteDiario(RecursoIA.CORRECAO)),
-                eq(Plano.PRO.limiteDiario(RecursoIA.CORRECAO)), eq(AGORA), any());
+        verify(painel).contarNoLimiteDeCorrecoes(eq(HOJE), eq(4), eq(3), eq(10), eq(CORTE), eq(AGORA), any());
+    }
+
+    @Test
+    void limitesDoNoLimiteVemDoEnumDePlanos() {
+        service.consultar(7);
+
+        verify(painel).contarNoLimiteDeCorrecoes(eq(HOJE), eq(Plano.GRATIS.limite(RecursoIA.CORRECAO).quantidade()),
+                eq(Plano.PRO.limite(RecursoIA.CORRECAO).quantidade()), eq(Plano.LIMITE_PRO_ANTERIOR.quantidade()),
+                any(), any(), any());
     }
 
     @Test
