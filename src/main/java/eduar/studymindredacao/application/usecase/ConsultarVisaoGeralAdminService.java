@@ -42,6 +42,7 @@ public class ConsultarVisaoGeralAdminService {
             new int[]{0, 199}, new int[]{200, 399}, new int[]{400, 599}, new int[]{600, 799}, new int[]{800, 1000});
 
     private final PainelAdminQueryPort painel;
+    private final ConsultarPlanoService consultarPlano;
     private final Clock clock;
     private final int tetoCorrecoes;
     private final int tetoTranscricoes;
@@ -50,12 +51,14 @@ public class ConsultarVisaoGeralAdminService {
 
     public ConsultarVisaoGeralAdminService(
             PainelAdminQueryPort painel,
+            ConsultarPlanoService consultarPlano,
             PoliticaJulia politicaJulia,
             @Value("${app.limites.correcoes-diarias-globais}") int tetoCorrecoes,
             @Value("${app.limites.transcricoes-diarias-globais}") int tetoTranscricoes,
             Clock clock
     ) {
         this.painel = painel;
+        this.consultarPlano = consultarPlano;
         this.clock = clock;
         this.tetoCorrecoes = tetoCorrecoes;
         this.tetoTranscricoes = tetoTranscricoes;
@@ -96,8 +99,9 @@ public class ConsultarVisaoGeralAdminService {
                         painel.correcoesPorDia(de, agora, fuso)),
                 usoIaHoje(painel.usoGlobalDoDia(hoje)),
                 painel.tokensDoDia(hoje, inicioDeHoje, inicioDeAmanha),
-                painel.contarNoLimiteDeCorrecoes(hoje, Plano.GRATIS.limiteDiario(RecursoIA.CORRECAO),
-                        Plano.PRO.limiteDiario(RecursoIA.CORRECAO), agora, statusComAcesso),
+                painel.contarNoLimiteDeCorrecoes(hoje, Plano.GRATIS.limite(RecursoIA.CORRECAO).quantidade(),
+                        Plano.PRO.limite(RecursoIA.CORRECAO).quantidade(), Plano.LIMITE_PRO_ANTERIOR.quantidade(),
+                        consultarPlano.limitesNovosDesde(), agora, statusComAcesso),
                 distribuicao(painel.contagemPorNota(de, agora)),
                 mediasPorCompetencia(painel.mediasPorCompetencia(de, agora)),
                 painel.ultimosCadastros(ULTIMOS_CADASTROS, agora, statusComAcesso),
