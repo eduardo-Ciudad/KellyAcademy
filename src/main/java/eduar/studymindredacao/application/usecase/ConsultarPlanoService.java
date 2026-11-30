@@ -76,6 +76,11 @@ public class ConsultarPlanoService {
         return inicio != null && inicio.isBefore(limitesNovosDesde);
     }
 
+    /** Início dos limites atuais; o painel admin usa a mesma data para separar o Pro anterior. */
+    public OffsetDateTime limitesNovosDesde() {
+        return limitesNovosDesde;
+    }
+
     /** PRO se alguma assinatura ou concessão dá acesso agora; senão GRATIS. */
     public Plano doUsuario(UUID usuarioId) {
         return detalhar(usuarioId).plano();
