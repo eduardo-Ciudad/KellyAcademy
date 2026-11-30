@@ -440,7 +440,7 @@ class EnviarMensagemJuliaServiceTest {
     private EnviarMensagemJuliaService criarService(PoliticaJulia politica, JuliaIAPort ia,
                                                     LimitadorConcorrenciaIA limitador) {
         return new EnviarMensagemJuliaService(redacoes, new MontadorContextoJulia(avaliacoes, temas), conversas,
-                usos, ia, new ReservadorCotaIA(global, usos), limitador, politica, planos, relogio);
+                usos, ia, new ReservadorCotaIA(global, usos, new UsoIAMensalEmMemoria()), limitador, politica, planos, relogio);
     }
 
     /** Júlia que para dentro da chamada até o teste soltar: simula uma pergunta em andamento. */
