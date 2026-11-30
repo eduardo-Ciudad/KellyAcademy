@@ -3,6 +3,7 @@ package eduar.studymindredacao.domain.model.admin;
 import eduar.studymindredacao.domain.model.Assinatura;
 import eduar.studymindredacao.domain.model.ConcessaoPro;
 import eduar.studymindredacao.domain.model.enums.OrigemRedacao;
+import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.StatusRedacao;
 
@@ -45,7 +46,8 @@ public record UsuarioDetalheAdmin(
     public record CompetenciaMaisFraca(int competencia, double media) {
     }
 
-    public record UsoHoje(RecursoIA recurso, int usados, int limite) {
+    /** Uso no período do limite: o mês para correção e transcrição do Grátis; o dia para o resto. */
+    public record UsoHoje(RecursoIA recurso, int usados, int limite, Periodo periodo) {
     }
 
     public record AtividadeJulia(long conversas, long mensagens) {
