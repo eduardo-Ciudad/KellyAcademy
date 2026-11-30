@@ -8,6 +8,7 @@ import eduar.studymindredacao.domain.exception.ImagemInvalidaException;
 import eduar.studymindredacao.domain.exception.ImagemNaoReconhecidaException;
 import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
 import eduar.studymindredacao.domain.exception.LimiteDiarioAtingidoException;
+import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.exception.RedacaoNaoEncontradaException;
 import eduar.studymindredacao.domain.exception.TemaNaoAdicionavelException;
 import eduar.studymindredacao.domain.exception.TemaNaoEncontradoException;
@@ -30,6 +31,30 @@ class GlobalExceptionHandlerTest {
     // 22:30 em São Paulo (01:30 UTC do dia seguinte): faltam 1h30 = 5400s para a meia-noite local
     private final Clock relogio = Clock.fixed(Instant.parse("2026-09-29T01:30:00Z"), ZoneId.of("America/Sao_Paulo"));
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(relogio);
+
+    @Test
+    void limiteMensalResponde429ComPeriodoRenovaEmERetryAfterAteODiaPrimeiro() {
+        // 28/09 às 22:30 em São Paulo: faltam 2 dias e 1h30 até 01/10 00:00 = 178200s
+        var resposta = handler.limiteDiario(new LimiteDiarioAtingidoException(RecursoIA.CORRECAO, 4, Periodo.MES));
+
+        assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(resposta.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("178200");
+        assertThat(resposta.getBody().getProperties())
+                .containsEntry("limite", 4)
+                .containsEntry("recurso", "CORRECAO")
+                .containsEntry("periodo", "MES")
+                .containsEntry("renovaEm", "2026-10-01T00:00-03:00");
+        assertThat(resposta.getBody().getDetail()).contains("deste mês");
+    }
+
+    @Test
+    void limiteDoDiaTambemInformaOPeriodoERenovaEm() {
+        var resposta = handler.limiteDiario(new LimiteDiarioAtingidoException(RecursoIA.CORRECAO, 3));
+
+        assertThat(resposta.getBody().getProperties())
+                .containsEntry("periodo", "DIA")
+                .containsEntry("renovaEm", "2026-09-29T00:00-03:00");
+    }
 
     @Test
     void limiteDiarioResponde429ComLimiteERetryAfterAteMeiaNoiteLocal() {
