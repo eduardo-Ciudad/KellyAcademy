@@ -13,6 +13,7 @@ import eduar.studymindredacao.domain.model.enums.TipoTokenUsuario;
 import eduar.studymindredacao.domain.port.ConcessaoProRepositoryPort;
 import eduar.studymindredacao.domain.port.TokenUsuarioRepositoryPort;
 import eduar.studymindredacao.domain.port.UsoIADiarioRepositoryPort;
+import eduar.studymindredacao.domain.port.UsoIAMensalRepositoryPort;
 import eduar.studymindredacao.domain.port.UsuarioRepositoryPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,6 +42,7 @@ public class AcoesUsuarioAdminService {
     private final ConcessaoProRepositoryPort concessoes;
     private final ConsultarPlanoService consultarPlano;
     private final UsoIADiarioRepositoryPort usoDiario;
+    private final UsoIAMensalRepositoryPort usoMensal;
     private final VerificacaoEmailService verificacaoEmail;
     private final TokenUsuarioRepositoryPort tokens;
     private final Clock clock;
@@ -49,6 +52,7 @@ public class AcoesUsuarioAdminService {
             ConcessaoProRepositoryPort concessoes,
             ConsultarPlanoService consultarPlano,
             UsoIADiarioRepositoryPort usoDiario,
+            UsoIAMensalRepositoryPort usoMensal,
             VerificacaoEmailService verificacaoEmail,
             TokenUsuarioRepositoryPort tokens,
             Clock clock
@@ -57,6 +61,7 @@ public class AcoesUsuarioAdminService {
         this.concessoes = concessoes;
         this.consultarPlano = consultarPlano;
         this.usoDiario = usoDiario;
+        this.usoMensal = usoMensal;
         this.verificacaoEmail = verificacaoEmail;
         this.tokens = tokens;
         this.clock = clock;
@@ -108,9 +113,10 @@ public class AcoesUsuarioAdminService {
     }
 
     /**
-     * Zera correções, transcrições e perguntas à Júlia de hoje. Tokens e o contador global continuam como estão.
+     * Zera correções, transcrições e perguntas à Júlia de hoje e as correções e transcrições do mês (a cota do
+     * Grátis). Tokens e o contador global continuam como estão.
      *
-     * @return true se o aluno tinha uso hoje
+     * @return true se o aluno tinha uso hoje ou no mês
      */
     @Transactional
     public boolean zerarCotaHoje(UUID adminId, UUID alunoId) {
@@ -118,9 +124,11 @@ public class AcoesUsuarioAdminService {
         Usuario aluno = buscarAluno(alunoId);
         LocalDate hoje = LocalDate.now(clock);
 
-        boolean zerou = usoDiario.zerarContadores(aluno.id(), hoje);
-        log.info("Admin {} zerou a cota de {} do usuário {} (havia uso: {})", adminId, hoje, aluno.id(), zerou);
-        return zerou;
+        boolean zerouDia = usoDiario.zerarContadores(aluno.id(), hoje);
+        boolean zerouMes = usoMensal.zerarContadores(aluno.id(), YearMonth.from(hoje));
+        log.info("Admin {} zerou a cota de {} do usuário {} (havia uso no dia: {}, no mês: {})",
+                adminId, hoje, aluno.id(), zerouDia, zerouMes);
+        return zerouDia || zerouMes;
     }
 
     /**
