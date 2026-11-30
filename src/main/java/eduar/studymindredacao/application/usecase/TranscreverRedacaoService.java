@@ -2,6 +2,7 @@ package eduar.studymindredacao.application.usecase;
 
 import eduar.studymindredacao.domain.exception.ImagemInvalidaException;
 import eduar.studymindredacao.domain.exception.ImagemInvalidaException.Motivo;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.ImagemRedacao;
 import eduar.studymindredacao.domain.model.ResultadoTranscricao;
 import eduar.studymindredacao.domain.model.enums.RecursoIA;
@@ -63,7 +64,7 @@ public class TranscreverRedacaoService {
         try (var permissao = limitador.adquirir(usuarioId, RecursoIA.TRANSCRICAO)) {
             LocalDate hoje = LocalDate.now(clock);
             // Antes da reserva: se a consulta do plano falhar, não fica vaga presa
-            int limiteAluno = consultarPlano.doUsuario(usuarioId).limiteDiario(RecursoIA.TRANSCRICAO);
+            LimiteDeUso limiteAluno = consultarPlano.limite(usuarioId, RecursoIA.TRANSCRICAO);
             ReservaCota reserva = reservador.reservar(usuarioId, RecursoIA.TRANSCRICAO, hoje, limiteAluno, limiteGlobal);
 
             ResultadoTranscricao resultado;
