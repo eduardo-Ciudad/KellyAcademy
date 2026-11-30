@@ -37,12 +37,21 @@ final class PlanosDeTeste {
         return new ConsultarPlanoService(assinaturas, semConcessoes(), Clock.systemUTC(), CORTE);
     }
 
-    /** Todo aluno com uma assinatura ativa até 2099: plano Pro. */
+    /** Todo aluno com uma assinatura ativa até 2099, criada antes do corte: Pro com o limite anterior. */
     static ConsultarPlanoService pro() {
+        return proAssinadoEm(INICIO);
+    }
+
+    /** Todo aluno com uma assinatura ativa até 2099, criada depois do corte: Pro com os limites atuais. */
+    static ConsultarPlanoService proNovo() {
+        return proAssinadoEm(OffsetDateTime.parse(CORTE).plusDays(1));
+    }
+
+    private static ConsultarPlanoService proAssinadoEm(OffsetDateTime criadaEm) {
         var assinaturas = mock(AssinaturaRepositoryPort.class);
         when(assinaturas.listarPorUsuario(any())).thenAnswer(chamada -> List.of(
                 Assinatura.nova(chamada.getArgument(0, UUID.class), "sub_teste", CicloAssinatura.MENSAL,
-                        StatusAssinatura.ACTIVE, FIM_DISTANTE, false, INICIO)
+                        StatusAssinatura.ACTIVE, FIM_DISTANTE, false, criadaEm)
         ));
         return new ConsultarPlanoService(assinaturas, semConcessoes(), Clock.systemUTC(), CORTE);
     }
