@@ -2,11 +2,11 @@ package eduar.studymindredacao.adapter.in.web.dto;
 
 import eduar.studymindredacao.application.usecase.PlanoDoUsuario;
 import eduar.studymindredacao.domain.model.Assinatura;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.ConcessaoPro;
 import eduar.studymindredacao.domain.model.enums.CicloAssinatura;
 import eduar.studymindredacao.domain.model.enums.OrigemPlano;
 import eduar.studymindredacao.domain.model.enums.Plano;
-import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.RecursoPro;
 
 import java.time.OffsetDateTime;
@@ -27,7 +27,14 @@ public record PlanoResponse(
         ConcessaoResumo concessao
 ) {
 
-    public record Limites(int correcoesPorDia, int transcricoesPorDia) {
+    /** Limite de cada recurso com o período (DIA ou MES): Grátis por mês, Pro por dia. */
+    public record Limites(Limite correcoes, Limite transcricoes) {
+    }
+
+    public record Limite(int quantidade, String periodo) {
+        static Limite de(LimiteDeUso limite) {
+            return new Limite(limite.quantidade(), limite.periodo().name());
+        }
     }
 
     public record AssinaturaResumo(CicloAssinatura ciclo, OffsetDateTime periodoAtualFim,
@@ -47,9 +54,10 @@ public record PlanoResponse(
         }
     }
 
-    public static PlanoResponse de(PlanoDoUsuario detalhe) {
+    /** Os limites vêm prontos do ConsultarPlanoService, que conhece a regra do Pro anterior ao corte. */
+    public static PlanoResponse de(PlanoDoUsuario detalhe, LimiteDeUso correcoes, LimiteDeUso transcricoes) {
         Plano plano = detalhe.plano();
-        var limites = new Limites(plano.limiteDiario(RecursoIA.CORRECAO), plano.limiteDiario(RecursoIA.TRANSCRICAO));
+        var limites = new Limites(Limite.de(correcoes), Limite.de(transcricoes));
         List<String> recursos = Arrays.stream(RecursoPro.values())
                 .filter(plano::libera)
                 .map(Enum::name)
