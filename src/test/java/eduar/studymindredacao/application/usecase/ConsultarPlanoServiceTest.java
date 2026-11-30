@@ -3,9 +3,11 @@ package eduar.studymindredacao.application.usecase;
 import eduar.studymindredacao.domain.exception.RecursoExclusivoProException;
 import eduar.studymindredacao.domain.model.Assinatura;
 import eduar.studymindredacao.domain.model.ConcessaoPro;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.enums.CicloAssinatura;
 import eduar.studymindredacao.domain.model.enums.OrigemPlano;
 import eduar.studymindredacao.domain.model.enums.Plano;
+import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.RecursoPro;
 import eduar.studymindredacao.domain.model.enums.StatusAssinatura;
 import eduar.studymindredacao.domain.port.AssinaturaRepositoryPort;
@@ -36,6 +38,10 @@ import static org.mockito.Mockito.when;
 class ConsultarPlanoServiceTest {
     private static final OffsetDateTime AGORA = OffsetDateTime.of(2026, 10, 26, 15, 0, 0, 0, ZoneOffset.UTC);
     private static final UUID ALUNO = UUID.randomUUID();
+    /** Corte depois de AGORA: tudo que existe nos testes é "anterior ao corte". */
+    private static final OffsetDateTime CORTE_FUTURO = AGORA.plusDays(30);
+    /** Corte antes de tudo: nada é anterior ao corte. */
+    private static final OffsetDateTime CORTE_PASSADO = AGORA.minusYears(5);
 
     @Mock
     private AssinaturaRepositoryPort assinaturas;
@@ -47,7 +53,7 @@ class ConsultarPlanoServiceTest {
     @BeforeEach
     void criar() {
         Clock clock = Clock.fixed(AGORA.toInstant(), ZoneId.of("America/Sao_Paulo"));
-        service = new ConsultarPlanoService(assinaturas, concessoes, clock);
+        service = new ConsultarPlanoService(assinaturas, concessoes, clock, CORTE_FUTURO.toString());
     }
 
     private static Assinatura assinatura(String subId, StatusAssinatura status, OffsetDateTime fim,
@@ -285,5 +291,89 @@ class ConsultarPlanoServiceTest {
         when(concessoes.buscarAberta(ALUNO)).thenReturn(Optional.of(concessao(AGORA.minusDays(1), 30)));
 
         assertThatCode(() -> service.exigir(ALUNO, recurso)).doesNotThrowAnyException();
+    }
+
+    // ---------- limite com período e Pro anterior ao corte ----------
+
+    private ConsultarPlanoService comCorte(OffsetDateTime corte) {
+        Clock clock = Clock.fixed(AGORA.toInstant(), ZoneId.of("America/Sao_Paulo"));
+        return new ConsultarPlanoService(assinaturas, concessoes, clock, corte.toString());
+    }
+
+    @Test
+    void gratisTemQuatroCorrecoesEDuasTranscricoesPorMes() {
+        when(assinaturas.listarPorUsuario(ALUNO)).thenReturn(List.of());
+        when(concessoes.buscarAberta(ALUNO)).thenReturn(Optional.empty());
+
+        assertThat(service.limite(ALUNO, RecursoIA.CORRECAO)).isEqualTo(LimiteDeUso.porMes(4));
+        assertThat(service.limite(ALUNO, RecursoIA.TRANSCRICAO)).isEqualTo(LimiteDeUso.porMes(2));
+    }
+
+    @Test
+    void proComAssinaturaDepoisDoCorteTemTresPorDia() {
+        when(assinaturas.listarPorUsuario(ALUNO)).thenReturn(List.of(vigente(StatusAssinatura.ACTIVE)));
+
+        var novo = comCorte(CORTE_PASSADO);
+
+        assertThat(novo.limite(ALUNO, RecursoIA.CORRECAO)).isEqualTo(LimiteDeUso.porDia(3));
+        assertThat(novo.limite(ALUNO, RecursoIA.TRANSCRICAO)).isEqualTo(LimiteDeUso.porDia(3));
+    }
+
+    @Test
+    void proComAssinaturaAnteriorAoCorteMantemDezPorDia() {
+        when(assinaturas.listarPorUsuario(ALUNO)).thenReturn(List.of(vigente(StatusAssinatura.ACTIVE)));
+
+        assertThat(service.limite(ALUNO, RecursoIA.CORRECAO)).isEqualTo(Plano.LIMITE_PRO_ANTERIOR);
+        assertThat(service.limite(ALUNO, RecursoIA.TRANSCRICAO)).isEqualTo(Plano.LIMITE_PRO_ANTERIOR);
+    }
+
+    @Test
+    void proPorConcessaoAnteriorAoCorteMantemDezPorDia() {
+        when(assinaturas.listarPorUsuario(ALUNO)).thenReturn(List.of());
+        when(concessoes.buscarAberta(ALUNO)).thenReturn(Optional.of(concessao(AGORA.minusDays(1), 30)));
+
+        assertThat(service.limite(ALUNO, RecursoIA.CORRECAO)).isEqualTo(Plano.LIMITE_PRO_ANTERIOR);
+    }
+
+    @Test
+    void proPorConcessaoDepoisDoCorteTemTresPorDia() {
+        when(assinaturas.listarPorUsuario(ALUNO)).thenReturn(List.of());
+        when(concessoes.buscarAberta(ALUNO)).thenReturn(Optional.of(concessao(AGORA.minusDays(1), 30)));
+
+        assertThat(comCorte(AGORA.minusDays(2)).limite(ALUNO, RecursoIA.CORRECAO)).isEqualTo(LimiteDeUso.porDia(3));
+    }
+
+    @Test
+    void quemAssinouDeNovoDepoisDoCorteEntraNoLimiteNovo() {
+        var antiga = Assinatura.nova(ALUNO, "sub_antiga", CicloAssinatura.MENSAL, StatusAssinatura.CANCELED,
+                AGORA.minusDays(20), false, AGORA.minusMonths(3));
+        var nova = Assinatura.nova(ALUNO, "sub_nova", CicloAssinatura.MENSAL, StatusAssinatura.ACTIVE,
+                AGORA.plusDays(25), false, AGORA.minusDays(5));
+        when(assinaturas.listarPorUsuario(ALUNO)).thenReturn(List.of(antiga, nova));
+
+        assertThat(comCorte(AGORA.minusDays(10)).limite(ALUNO, RecursoIA.CORRECAO)).isEqualTo(LimiteDeUso.porDia(3));
+    }
+
+    @Test
+    void limiteDaJuliaNaoVemDoPlano() {
+        when(assinaturas.listarPorUsuario(ALUNO)).thenReturn(List.of());
+        when(concessoes.buscarAberta(ALUNO)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.limite(ALUNO, RecursoIA.JULIA)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void limiteComOPlanoEmMaosNaoConsultaOBanco() {
+        assertThat(service.limite(PlanoDoUsuario.gratis(), RecursoIA.CORRECAO)).isEqualTo(LimiteDeUso.porMes(4));
+
+        verifyNoInteractions(assinaturas, concessoes);
+    }
+
+    @Test
+    void corteInvalidoFalhaNaCriacao() {
+        Clock clock = Clock.fixed(AGORA.toInstant(), ZoneId.of("America/Sao_Paulo"));
+
+        assertThatThrownBy(() -> new ConsultarPlanoService(assinaturas, concessoes, clock, "1º de dezembro"))
+                .isInstanceOf(java.time.format.DateTimeParseException.class);
     }
 }
