@@ -60,7 +60,7 @@ class TranscreverRedacaoServiceTest {
 
     private TranscreverRedacaoService novoServico(TranscricaoIAPort transcricaoIA, LimitadorConcorrenciaIA limitador,
                                                   int tetoGlobal) {
-        return new TranscreverRedacaoService(uso, transcricaoIA, new ReservadorCotaIA(global, uso), limitador,
+        return new TranscreverRedacaoService(uso, transcricaoIA, new ReservadorCotaIA(global, uso, new UsoIAMensalEmMemoria()), limitador,
                 planos, RELOGIO, tetoGlobal);
     }
 
