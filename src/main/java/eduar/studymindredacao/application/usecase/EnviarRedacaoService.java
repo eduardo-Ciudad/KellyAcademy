@@ -1,6 +1,7 @@
 package eduar.studymindredacao.application.usecase;
 
 import eduar.studymindredacao.domain.exception.TemaNaoEncontradoException;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.Redacao;
 import eduar.studymindredacao.domain.model.SolicitacaoAvaliacao;
 import eduar.studymindredacao.domain.model.enums.OrigemRedacao;
@@ -76,7 +77,7 @@ public class EnviarRedacaoService {
         try (var permissao = limitador.adquirir(usuarioId, RecursoIA.CORRECAO)) {
             LocalDate hoje = LocalDate.now(clock);
             // Antes da reserva: se a consulta do plano falhar, não fica vaga presa
-            int limiteAluno = consultarPlano.doUsuario(usuarioId).limiteDiario(RecursoIA.CORRECAO);
+            LimiteDeUso limiteAluno = consultarPlano.limite(usuarioId, RecursoIA.CORRECAO);
             ReservaCota reserva = reservador.reservar(usuarioId, RecursoIA.CORRECAO, hoje, limiteAluno, limiteGlobal);
 
             Redacao redacao;
