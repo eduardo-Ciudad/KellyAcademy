@@ -8,12 +8,14 @@ import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
 import eduar.studymindredacao.domain.exception.TemaNaoEncontradoException;
 import eduar.studymindredacao.domain.model.CompetenciaAvaliada;
 import eduar.studymindredacao.domain.model.EvidenciaCompetencia;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.Redacao;
 import eduar.studymindredacao.domain.model.ResultadoAvaliacaoIA;
 import eduar.studymindredacao.domain.model.SolicitacaoAvaliacao;
 import eduar.studymindredacao.domain.model.Tema;
 import eduar.studymindredacao.domain.model.enums.OrigemRedacao;
 import eduar.studymindredacao.domain.model.enums.OrigemTema;
+import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.model.enums.Plano;
 import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import eduar.studymindredacao.domain.model.enums.StatusRedacao;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,12 +43,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class EnviarRedacaoServiceTest {
-    private static final int LIMITE = 3; // Plano.GRATIS
+    private static final int LIMITE = 3; // limite por dia genérico dos testes de fluxo; os do plano ficam no fim
     private static final int LIMITE_PRO = 10;
     private static final int LIMITE_GLOBAL = 30;
     // 01:30 UTC do dia 29 = 22:30 do dia 28 em São Paulo
@@ -59,6 +63,7 @@ class EnviarRedacaoServiceTest {
     private final AvaliacaoRepositoryEmMemoria avaliacoes = new AvaliacaoRepositoryEmMemoria();
     private final UsoIADiarioEmMemoria uso = new UsoIADiarioEmMemoria();
     private final UsoIAGlobalEmMemoria global = new UsoIAGlobalEmMemoria();
+    private final UsoIAMensalEmMemoria mensal = new UsoIAMensalEmMemoria();
     private final ConsultarPlanoService planos = mock(ConsultarPlanoService.class);
     private final List<SolicitacaoAvaliacao> chamadasIA = new ArrayList<>();
     private RuntimeException falhaDaIA;
@@ -88,7 +93,7 @@ class EnviarRedacaoServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(planos.doUsuario(any())).thenReturn(Plano.GRATIS);
+        limiteDeCorrecao(LimiteDeUso.porDia(LIMITE));
         tema = temas.salvar(new Tema(null, "Democratização do acesso ao cinema no Brasil", null, OrigemTema.ENEM_OFICIAL, (short) 2019, true, null));
         service = novoServico(redacoes, iaFake, LimitadoresDeTeste.padrao(), LIMITE_GLOBAL);
     }
@@ -96,7 +101,7 @@ class EnviarRedacaoServiceTest {
     private EnviarRedacaoService novoServico(RedacaoRepositoryPort repositorio, AvaliacaoIAPort ia,
                                              LimitadorConcorrenciaIA limitador, int tetoGlobal) {
         var concluir = new ConcluirAvaliacaoService(avaliacoes, repositorio, uso);
-        return new EnviarRedacaoService(temas, repositorio, ia, concluir, new ReservadorCotaIA(global, uso, new UsoIAMensalEmMemoria()),
+        return new EnviarRedacaoService(temas, repositorio, ia, concluir, new ReservadorCotaIA(global, uso, mensal),
                 limitador, planos, RELOGIO, tetoGlobal);
     }
 
@@ -399,18 +404,56 @@ class EnviarRedacaoServiceTest {
         }
     }
 
-    @Test
-    void gratisEBarradoNaQuartaComOLimiteDoGratisNaExcecao() {
-        enviarVezes(LIMITE);
-
-        assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
-                .isInstanceOf(LimiteDiarioAtingidoException.class)
-                .satisfies(e -> assertThat(((LimiteDiarioAtingidoException) e).getLimite()).isEqualTo(LIMITE));
+    private void limiteDeCorrecao(LimiteDeUso limite) {
+        when(planos.limite(any(UUID.class), eq(RecursoIA.CORRECAO))).thenReturn(limite);
     }
 
     @Test
-    void proPassaDaQuartaEEBarradoSoNaDecimaPrimeira() {
-        when(planos.doUsuario(alunoId)).thenReturn(Plano.PRO);
+    void gratisCorrigeQuatroNoMesEEBarradoNaQuintaComPeriodoMes() {
+        limiteDeCorrecao(Plano.GRATIS.limite(RecursoIA.CORRECAO));
+        enviarVezes(4);
+
+        assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
+                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                    assertThat(e.getLimite()).isEqualTo(4);
+                    assertThat(e.getPeriodo()).isEqualTo(Periodo.MES);
+                });
+        assertThat(mensal.contarCorrecoes(alunoId, YearMonth.from(HOJE_EM_SP))).isEqualTo(4);
+        assertThat(redacoes.todas()).hasSize(4);
+        assertThat(chamadasIA).hasSize(4);
+    }
+
+    @Test
+    void gratisSomaAsCorrecoesDeOutrosDiasDoMes() {
+        limiteDeCorrecao(Plano.GRATIS.limite(RecursoIA.CORRECAO));
+        // três correções em dias anteriores do mesmo mês
+        for (int i = 0; i < 3; i++) {
+            mensal.reservarCorrecao(alunoId, YearMonth.from(HOJE_EM_SP), 4);
+        }
+
+        service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO);
+
+        assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
+                .isInstanceOf(LimiteDiarioAtingidoException.class);
+        assertThat(chamadasIA).hasSize(1);
+    }
+
+    @Test
+    void proNovoEBarradoNaQuartaDoDia() {
+        limiteDeCorrecao(Plano.PRO.limite(RecursoIA.CORRECAO));
+        enviarVezes(3);
+
+        assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
+                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                    assertThat(e.getLimite()).isEqualTo(3);
+                    assertThat(e.getPeriodo()).isEqualTo(Periodo.DIA);
+                });
+        assertThat(mensal.contarCorrecoes(alunoId, YearMonth.from(HOJE_EM_SP))).isZero();
+    }
+
+    @Test
+    void proAnteriorAoCortePassaDaQuartaEEBarradoSoNaDecimaPrimeira() {
+        limiteDeCorrecao(Plano.LIMITE_PRO_ANTERIOR);
 
         enviarVezes(LIMITE_PRO);
 
@@ -423,7 +466,7 @@ class EnviarRedacaoServiceTest {
 
     @Test
     void tetoGlobalBarraOProMesmoComVagaSobrando() {
-        when(planos.doUsuario(alunoId)).thenReturn(Plano.PRO);
+        limiteDeCorrecao(Plano.LIMITE_PRO_ANTERIOR);
         service = novoServico(redacoes, iaFake, LimitadoresDeTeste.padrao(), 2);
         enviarVezes(2);
 
@@ -444,7 +487,7 @@ class EnviarRedacaoServiceTest {
 
     @Test
     void falhaAoConsultarOPlanoNaoReservaVaga() {
-        when(planos.doUsuario(alunoId)).thenThrow(new IllegalStateException("banco fora"));
+        when(planos.limite(alunoId, RecursoIA.CORRECAO)).thenThrow(new IllegalStateException("banco fora"));
 
         assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
                 .isInstanceOf(IllegalStateException.class);
