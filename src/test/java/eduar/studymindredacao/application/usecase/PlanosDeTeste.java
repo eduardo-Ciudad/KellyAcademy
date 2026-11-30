@@ -23,6 +23,8 @@ import static org.mockito.Mockito.when;
  */
 final class PlanosDeTeste {
     private static final OffsetDateTime INICIO = OffsetDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+    /** Mesmo valor padrão de app.planos.limites-novos-desde. */
+    static final String CORTE = "2026-12-01T00:00:00-03:00";
     private static final OffsetDateTime FIM_DISTANTE = OffsetDateTime.of(2099, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
 
     private PlanosDeTeste() {
@@ -32,7 +34,7 @@ final class PlanosDeTeste {
     static ConsultarPlanoService gratis() {
         var assinaturas = mock(AssinaturaRepositoryPort.class);
         when(assinaturas.listarPorUsuario(any())).thenReturn(List.of());
-        return new ConsultarPlanoService(assinaturas, semConcessoes(), Clock.systemUTC());
+        return new ConsultarPlanoService(assinaturas, semConcessoes(), Clock.systemUTC(), CORTE);
     }
 
     /** Todo aluno com uma assinatura ativa até 2099: plano Pro. */
@@ -42,7 +44,7 @@ final class PlanosDeTeste {
                 Assinatura.nova(chamada.getArgument(0, UUID.class), "sub_teste", CicloAssinatura.MENSAL,
                         StatusAssinatura.ACTIVE, FIM_DISTANTE, false, INICIO)
         ));
-        return new ConsultarPlanoService(assinaturas, semConcessoes(), Clock.systemUTC());
+        return new ConsultarPlanoService(assinaturas, semConcessoes(), Clock.systemUTC(), CORTE);
     }
 
     private static ConcessaoProRepositoryPort semConcessoes() {
