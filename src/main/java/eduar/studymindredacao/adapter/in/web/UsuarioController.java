@@ -8,6 +8,7 @@ import eduar.studymindredacao.application.usecase.ConsultarEvolucaoService;
 import eduar.studymindredacao.application.usecase.ConsultarPlanoService;
 import eduar.studymindredacao.application.usecase.ConsultarUsoDiarioService;
 import eduar.studymindredacao.application.usecase.GerenciarMeusTemasService;
+import eduar.studymindredacao.domain.model.enums.RecursoIA;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -45,10 +46,13 @@ public class UsuarioController {
         return usuario;
     }
 
-    /** Plano atual (Grátis ou Pro), limites do dia, recursos liberados e a assinatura vigente. */
+    /** Plano atual (Grátis ou Pro), limites com o período, recursos liberados e a assinatura vigente. */
     @GetMapping("/me/plano")
     public PlanoResponse plano(@AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return PlanoResponse.de(consultarPlano.detalhar(usuario.id()));
+        var detalhe = consultarPlano.detalhar(usuario.id());
+        return PlanoResponse.de(detalhe,
+                consultarPlano.limite(detalhe, RecursoIA.CORRECAO),
+                consultarPlano.limite(detalhe, RecursoIA.TRANSCRICAO));
     }
 
     /** Saldo de correções de hoje: usadas, limite, restantes e quando o contador zera. */
