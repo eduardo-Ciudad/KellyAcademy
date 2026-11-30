@@ -34,7 +34,7 @@ public record AdminUsuarioDetalheResponse(
                                   boolean cancelarNoFimDoPeriodo, String stripeCustomerId) {
     }
 
-    public record UsoHoje(RecursoIA recurso, int usados, int limite) {
+    public record UsoHoje(RecursoIA recurso, int usados, int limite, String periodo) {
     }
 
     public record Julia(long conversas, long mensagens) {
@@ -52,7 +52,7 @@ public record AdminUsuarioDetalheResponse(
                         d.competenciaMaisFraca().competencia(),
                         Arredondamento.umaCasa(d.competenciaMaisFraca().media())),
                 assinatura(d.assinatura(), d.stripeCustomerId()),
-                d.usoHoje().stream().map(u -> new UsoHoje(u.recurso(), u.usados(), u.limite())).toList(),
+                d.usoHoje().stream().map(u -> new UsoHoje(u.recurso(), u.usados(), u.limite(), u.periodo().name())).toList(),
                 new Julia(d.julia().conversas(), d.julia().mensagens()),
                 d.redacoes().stream()
                         .map(r -> new Redacao(r.id(), r.enviadaEm(), r.tema(), r.origem(), r.status(), r.nota()))
