@@ -7,18 +7,17 @@ import java.util.Objects;
 
 /**
  * O aluno usou todas as vagas de um recurso de IA no período do limite: no dia (Pro, Júlia) ou no mês (Grátis).
- * O nome ainda diz "diário" por compatibilidade; vira LimiteAtingidoException na limpeza dos limites.
  */
-public class LimiteDiarioAtingidoException extends RuntimeException {
+public class LimiteAtingidoException extends RuntimeException {
     private final RecursoIA recurso;
     private final int limite;
     private final Periodo periodo;
 
-    public LimiteDiarioAtingidoException(RecursoIA recurso, int limite) {
+    public LimiteAtingidoException(RecursoIA recurso, int limite) {
         this(recurso, limite, Periodo.DIA);
     }
 
-    public LimiteDiarioAtingidoException(RecursoIA recurso, int limite, Periodo periodo) {
+    public LimiteAtingidoException(RecursoIA recurso, int limite, Periodo periodo) {
         super(mensagem(recurso, limite, periodo));
         this.recurso = recurso;
         this.limite = limite;
