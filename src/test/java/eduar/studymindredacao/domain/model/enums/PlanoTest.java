@@ -10,40 +10,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PlanoTest {
 
-    @Test
-    void gratisTemTresCorrecoesEDuasTranscricoesPorDia() {
-        assertThat(Plano.GRATIS.limiteDiario(RecursoIA.CORRECAO)).isEqualTo(3);
-        assertThat(Plano.GRATIS.limiteDiario(RecursoIA.TRANSCRICAO)).isEqualTo(2);
-    }
-
-    @Test
-    void proTemDezCorrecoesEDezTranscricoesPorDia() {
-        assertThat(Plano.PRO.limiteDiario(RecursoIA.CORRECAO)).isEqualTo(10);
-        assertThat(Plano.PRO.limiteDiario(RecursoIA.TRANSCRICAO)).isEqualTo(10);
-    }
-
-    @Test
-    void proNuncaTemMenosVagasQueOGratis() {
-        for (RecursoIA recurso : new RecursoIA[]{RecursoIA.CORRECAO, RecursoIA.TRANSCRICAO}) {
-            assertThat(Plano.PRO.limiteDiario(recurso))
-                    .as(recurso.name())
-                    .isGreaterThanOrEqualTo(Plano.GRATIS.limiteDiario(recurso));
-        }
-    }
-
-    @ParameterizedTest
-    @EnumSource(Plano.class)
-    void limiteDaJuliaNaoVemDoPlano(Plano plano) {
-        assertThatThrownBy(() -> plano.limiteDiario(RecursoIA.JULIA))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @ParameterizedTest
-    @EnumSource(Plano.class)
-    void limiteDiarioExigeRecurso(Plano plano) {
-        assertThatThrownBy(() -> plano.limiteDiario(null)).isInstanceOf(NullPointerException.class);
-    }
-
     @ParameterizedTest
     @EnumSource(RecursoPro.class)
     void gratisNaoLiberaNenhumRecursoPro(RecursoPro recurso) {
@@ -61,7 +27,7 @@ class PlanoTest {
         assertThatThrownBy(() -> Plano.PRO.libera(null)).isInstanceOf(NullPointerException.class);
     }
 
-    // ---------- limites com período ----------
+    // ---------- limites ----------
 
     @Test
     void gratisTemQuatroCorrecoesEDuasTranscricoesPorMes() {
@@ -76,20 +42,30 @@ class PlanoTest {
     }
 
     @Test
+    void proNuncaTemMenosVagasPorDiaQueOGratis() {
+        for (RecursoIA recurso : new RecursoIA[]{RecursoIA.CORRECAO, RecursoIA.TRANSCRICAO}) {
+            // O Grátis é por mês e o Pro por dia: no menor mês, o Pro cobre pelo menos o mês inteiro do Grátis
+            assertThat(Plano.PRO.limite(recurso).quantidade() * 28)
+                    .as(recurso.name())
+                    .isGreaterThanOrEqualTo(Plano.GRATIS.limite(recurso).quantidade());
+        }
+    }
+
+    @Test
     void proAnteriorAoCorteContinuaComDezPorDia() {
         assertThat(Plano.LIMITE_PRO_ANTERIOR).isEqualTo(LimiteDeUso.porDia(10));
     }
 
     @ParameterizedTest
     @EnumSource(Plano.class)
-    void limiteDaJuliaComPeriodoTambemNaoVemDoPlano(Plano plano) {
+    void limiteDaJuliaNaoVemDoPlano(Plano plano) {
         assertThatThrownBy(() -> plano.limite(RecursoIA.JULIA))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
     @EnumSource(Plano.class)
-    void limiteComPeriodoExigeRecurso(Plano plano) {
+    void limiteExigeRecurso(Plano plano) {
         assertThatThrownBy(() -> plano.limite(null)).isInstanceOf(NullPointerException.class);
     }
 }
