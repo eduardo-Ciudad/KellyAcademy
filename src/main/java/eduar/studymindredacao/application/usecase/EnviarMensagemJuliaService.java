@@ -1,6 +1,6 @@
 package eduar.studymindredacao.application.usecase;
 
-import eduar.studymindredacao.domain.exception.LimiteDiarioAtingidoException;
+import eduar.studymindredacao.domain.exception.LimiteAtingidoException;
 import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
 import eduar.studymindredacao.domain.exception.RedacaoNaoEncontradaException;
 import eduar.studymindredacao.domain.julia.ContextoJulia;
@@ -138,7 +138,7 @@ public class EnviarMensagemJuliaService {
             return reservador.reservar(usuarioId, RecursoIA.JULIA, hoje, politica.limiteDiario(), politica.tetoGlobal());
         } catch (LimiteGlobalAtingidoException e) {
             throw new LimiteJuliaExcedidoException(TipoLimiteJulia.GLOBAL);
-        } catch (LimiteDiarioAtingidoException e) {
+        } catch (LimiteAtingidoException e) {
             throw new LimiteJuliaExcedidoException(TipoLimiteJulia.DIARIO_USUARIO);
         }
     }
