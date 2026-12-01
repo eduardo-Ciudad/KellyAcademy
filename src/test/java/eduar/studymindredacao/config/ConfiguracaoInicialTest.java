@@ -101,8 +101,8 @@ class ConfiguracaoInicialTest {
     @Test
     void resumoMostraOsLimitesDosPlanosEOsTetos() {
         assertThat(valida().resumoSeguro())
-                .contains("correções: Grátis 3 e Pro 10 por aluno (teto 30)")
-                .contains("transcrições: Grátis 2 e Pro 10 por aluno (teto 30)");
+                .contains("correções: Grátis 4/mês e Pro 3/dia (10/dia para Pro anterior ao corte) por aluno (teto 30)")
+                .contains("transcrições: Grátis 2/mês e Pro 3/dia (10/dia para Pro anterior ao corte) por aluno (teto 30)");
     }
 
     @Test
