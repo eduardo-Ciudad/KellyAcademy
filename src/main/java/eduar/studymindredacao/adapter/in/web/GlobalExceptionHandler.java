@@ -13,7 +13,7 @@ import eduar.studymindredacao.domain.exception.ImagemNaoReconhecidaException;
 import eduar.studymindredacao.domain.exception.AcaoAdminConflitoException;
 import eduar.studymindredacao.domain.exception.AcessoAdminNegadoException;
 import eduar.studymindredacao.domain.exception.ConcessaoProConflitoException;
-import eduar.studymindredacao.domain.exception.LimiteDiarioAtingidoException;
+import eduar.studymindredacao.domain.exception.LimiteAtingidoException;
 import eduar.studymindredacao.domain.exception.LimiteTemasPersonalizadosException;
 import eduar.studymindredacao.domain.exception.ReenvioMuitoRecenteException;
 import eduar.studymindredacao.domain.exception.UsuarioNaoEncontradoException;
@@ -158,8 +158,8 @@ public class GlobalExceptionHandler {
     }
 
     // 429 + Retry-After com os segundos até o limite zerar (meia-noite ou dia 1º, no fuso da aplicação)
-    @ExceptionHandler(LimiteDiarioAtingidoException.class)
-    public ResponseEntity<ProblemDetail> limiteDiario(LimiteDiarioAtingidoException ex) {
+    @ExceptionHandler(LimiteAtingidoException.class)
+    public ResponseEntity<ProblemDetail> limiteAtingido(LimiteAtingidoException ex) {
         OffsetDateTime agora = OffsetDateTime.now(clock);
         OffsetDateTime renovaEm = ex.getPeriodo().renovaEm(agora, clock.getZone());
         long segundos = Math.max(1, Duration.between(agora, renovaEm).toSeconds());
