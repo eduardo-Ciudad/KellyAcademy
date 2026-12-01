@@ -129,7 +129,7 @@
               "const p = pm.response.json();",
               "pm.test(\"Plano GRATIS\", () => pm.expect(p.plano).to.eql(\"GRATIS\"));",
               "pm.test(\"Sem origem e sem assinatura\", () => { pm.expect(p.origem).to.eql(null); pm.expect(p.assinatura).to.eql(null); });",
-              "pm.test(\"Limites do Grátis (3 correções, 2 transcrições)\", () => pm.expect(p.limites).to.eql({ correcoesPorDia: 3, transcricoesPorDia: 2 }));"
+              "pm.test(\"Limites do Grátis (4 correções e 2 transcrições por mês)\", () => pm.expect(p.limites).to.eql({ correcoes: { quantidade: 4, periodo: \"MES\" }, transcricoes: { quantidade: 2, periodo: \"MES\" } }));"
             ]
           }
         }
@@ -271,7 +271,7 @@
               "pm.test(\"Plano PRO\", () => pm.expect(p.plano).to.eql(\"PRO\"));",
               "pm.test(\"Origem ASSINATURA\", () => pm.expect(p.origem).to.eql(\"ASSINATURA\"));",
               "pm.test(\"cancelarNoFimDoPeriodo = false\", () => pm.expect(p.assinatura.cancelarNoFimDoPeriodo).to.eql(false));",
-              "pm.test(\"Limites do Pro (10 correções, 10 transcrições)\", () => pm.expect(p.limites).to.eql({ correcoesPorDia: 10, transcricoesPorDia: 10 }));",
+              "pm.test(\"Limites do Pro por dia (3, ou 10 para quem assinou antes do corte)\", () => { pm.expect(p.limites.correcoes.periodo).to.eql(\"DIA\"); pm.expect(p.limites.transcricoes.periodo).to.eql(\"DIA\"); pm.expect([3, 10]).to.include(p.limites.correcoes.quantidade); pm.expect(p.limites.transcricoes.quantidade).to.eql(p.limites.correcoes.quantidade); });",
               "console.log(\"Período atual até:\", p.assinatura.periodoAtualFim);"
             ]
           }
@@ -415,7 +415,7 @@
               "pm.test(\"Plano PRO\", () => pm.expect(p.plano).to.eql(\"PRO\"));",
               "pm.test(\"Origem ASSINATURA\", () => pm.expect(p.origem).to.eql(\"ASSINATURA\"));",
               "pm.test(\"cancelarNoFimDoPeriodo = true\", () => pm.expect(p.assinatura.cancelarNoFimDoPeriodo).to.eql(true));",
-              "pm.test(\"Limites do Pro (10 correções, 10 transcrições)\", () => pm.expect(p.limites).to.eql({ correcoesPorDia: 10, transcricoesPorDia: 10 }));",
+              "pm.test(\"Limites do Pro por dia (3, ou 10 para quem assinou antes do corte)\", () => { pm.expect(p.limites.correcoes.periodo).to.eql(\"DIA\"); pm.expect(p.limites.transcricoes.periodo).to.eql(\"DIA\"); pm.expect([3, 10]).to.include(p.limites.correcoes.quantidade); pm.expect(p.limites.transcricoes.quantidade).to.eql(p.limites.correcoes.quantidade); });",
               "console.log(\"Período atual até:\", p.assinatura.periodoAtualFim);"
             ]
           }
@@ -504,7 +504,7 @@
               "pm.test(\"Plano PRO\", () => pm.expect(p.plano).to.eql(\"PRO\"));",
               "pm.test(\"Origem ASSINATURA\", () => pm.expect(p.origem).to.eql(\"ASSINATURA\"));",
               "pm.test(\"cancelarNoFimDoPeriodo = false\", () => pm.expect(p.assinatura.cancelarNoFimDoPeriodo).to.eql(false));",
-              "pm.test(\"Limites do Pro (10 correções, 10 transcrições)\", () => pm.expect(p.limites).to.eql({ correcoesPorDia: 10, transcricoesPorDia: 10 }));",
+              "pm.test(\"Limites do Pro por dia (3, ou 10 para quem assinou antes do corte)\", () => { pm.expect(p.limites.correcoes.periodo).to.eql(\"DIA\"); pm.expect(p.limites.transcricoes.periodo).to.eql(\"DIA\"); pm.expect([3, 10]).to.include(p.limites.correcoes.quantidade); pm.expect(p.limites.transcricoes.quantidade).to.eql(p.limites.correcoes.quantidade); });",
               "console.log(\"Período atual até:\", p.assinatura.periodoAtualFim);"
             ]
           }
@@ -549,7 +549,7 @@
               "const p = pm.response.json();",
               "pm.test(\"Plano GRATIS\", () => pm.expect(p.plano).to.eql(\"GRATIS\"));",
               "pm.test(\"Sem origem e sem assinatura\", () => { pm.expect(p.origem).to.eql(null); pm.expect(p.assinatura).to.eql(null); });",
-              "pm.test(\"Limites do Grátis (3 correções, 2 transcrições)\", () => pm.expect(p.limites).to.eql({ correcoesPorDia: 3, transcricoesPorDia: 2 }));"
+              "pm.test(\"Limites do Grátis (4 correções e 2 transcrições por mês)\", () => pm.expect(p.limites).to.eql({ correcoes: { quantidade: 4, periodo: \"MES\" }, transcricoes: { quantidade: 2, periodo: \"MES\" } }));"
             ]
           }
         }
