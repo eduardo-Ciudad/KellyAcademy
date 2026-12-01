@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "c20905dc-1292-423f-a7a2-0ea41d1510a9",
     "name": "StudyMind Redação — Correções hoje",
-    "description": "Saldo diário de correções (Passo 10).\n\nRode pelo Runner, na ordem. O setup cria um aluno novo a cada execução.\n\nPara ver o saldo diminuir, rode depois uma correção pela collection de Redações com o mesmo aluno, ou envie uma redação pelo front e chame o endpoint com o seu token.",
+    "description": "Saldo de correções (Passo 10): por mês no Grátis, por dia no Pro.\n\nRode pelo Runner, na ordem. O setup cria um aluno novo a cada execução.\n\nPara ver o saldo diminuir, rode depois uma correção pela collection de Redações com o mesmo aluno, ou envie uma redação pelo front e chame o endpoint com o seu token.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -163,8 +163,12 @@
                   "  pm.expect(body.usadas).to.eql(0);",
                   "  pm.expect(body.restantes).to.eql(body.limite);",
                   "});",
-                  "pm.test(\"renovaEm é meia-noite de São Paulo\", () => {",
-                  "  pm.expect(body.renovaEm).to.match(/T00:00:00-03:00$/);",
+                  "pm.test(\"Aluno novo é Grátis: 4 correções por mês\", () => {",
+                  "  pm.expect(body.periodo).to.eql(\"MES\");",
+                  "  pm.expect(body.limite).to.eql(4);",
+                  "});",
+                  "pm.test(\"renovaEm é dia 1º à meia-noite de São Paulo\", () => {",
+                  "  pm.expect(body.renovaEm).to.match(/-01T00:00(:00)?-03:00$/);",
                   "});"
                 ]
               }
