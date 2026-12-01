@@ -7,7 +7,7 @@ import eduar.studymindredacao.domain.exception.EmailNaoVerificadoException;
 import eduar.studymindredacao.domain.exception.ImagemInvalidaException;
 import eduar.studymindredacao.domain.exception.ImagemNaoReconhecidaException;
 import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
-import eduar.studymindredacao.domain.exception.LimiteDiarioAtingidoException;
+import eduar.studymindredacao.domain.exception.LimiteAtingidoException;
 import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.exception.RedacaoNaoEncontradaException;
 import eduar.studymindredacao.domain.exception.TemaNaoAdicionavelException;
@@ -35,7 +35,7 @@ class GlobalExceptionHandlerTest {
     @Test
     void limiteMensalResponde429ComPeriodoRenovaEmERetryAfterAteODiaPrimeiro() {
         // 28/09 às 22:30 em São Paulo: faltam 2 dias e 1h30 até 01/10 00:00 = 178200s
-        var resposta = handler.limiteDiario(new LimiteDiarioAtingidoException(RecursoIA.CORRECAO, 4, Periodo.MES));
+        var resposta = handler.limiteAtingido(new LimiteAtingidoException(RecursoIA.CORRECAO, 4, Periodo.MES));
 
         assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(resposta.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("178200");
@@ -49,7 +49,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void limiteDoDiaTambemInformaOPeriodoERenovaEm() {
-        var resposta = handler.limiteDiario(new LimiteDiarioAtingidoException(RecursoIA.CORRECAO, 3));
+        var resposta = handler.limiteAtingido(new LimiteAtingidoException(RecursoIA.CORRECAO, 3));
 
         assertThat(resposta.getBody().getProperties())
                 .containsEntry("periodo", "DIA")
@@ -58,7 +58,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void limiteDiarioResponde429ComLimiteERetryAfterAteMeiaNoiteLocal() {
-        var resposta = handler.limiteDiario(new LimiteDiarioAtingidoException(RecursoIA.CORRECAO, 3));
+        var resposta = handler.limiteAtingido(new LimiteAtingidoException(RecursoIA.CORRECAO, 3));
 
         assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(resposta.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("5400");
@@ -68,7 +68,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void limiteDiarioDaTranscricaoIdentificaORecurso() {
-        var resposta = handler.limiteDiario(new LimiteDiarioAtingidoException(RecursoIA.TRANSCRICAO, 3));
+        var resposta = handler.limiteAtingido(new LimiteAtingidoException(RecursoIA.TRANSCRICAO, 3));
 
         assertThat(resposta.getBody().getProperties()).containsEntry("recurso", "TRANSCRICAO");
         assertThat(resposta.getBody().getDetail()).contains("3 transcrições");
