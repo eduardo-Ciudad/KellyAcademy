@@ -1,6 +1,6 @@
 package eduar.studymindredacao.application.usecase;
 
-import eduar.studymindredacao.domain.exception.LimiteDiarioAtingidoException;
+import eduar.studymindredacao.domain.exception.LimiteAtingidoException;
 import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
 import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.enums.Periodo;
@@ -39,7 +39,7 @@ public class ReservadorCotaIA {
     /**
      * Limite por dia (Júlia e os casos de uso que ainda passam um número).
      * @throws LimiteGlobalAtingidoException o teto do sistema no dia já foi atingido
-     * @throws LimiteDiarioAtingidoException o aluno já usou as vagas dele no dia
+     * @throws LimiteAtingidoException o aluno já usou as vagas dele no dia
      */
     public ReservaCota reservar(UUID usuarioId, RecursoIA recurso, LocalDate dia, int limiteAluno, int tetoGlobal) {
         reservarGlobal(recurso, dia, tetoGlobal);
@@ -52,7 +52,7 @@ public class ReservadorCotaIA {
             throw e;
         }
         if (!reservouAluno) {
-            var limiteAtingido = new LimiteDiarioAtingidoException(recurso, limiteAluno);
+            var limiteAtingido = new LimiteAtingidoException(recurso, limiteAluno);
             devolverGlobal(recurso, dia, limiteAtingido);
             throw limiteAtingido;
         }
@@ -62,7 +62,7 @@ public class ReservadorCotaIA {
     /**
      * Limite com período, vindo do plano.
      * @throws LimiteGlobalAtingidoException o teto do sistema no dia já foi atingido
-     * @throws LimiteDiarioAtingidoException o aluno já usou as vagas dele no período (com o período na exceção)
+     * @throws LimiteAtingidoException o aluno já usou as vagas dele no período (com o período na exceção)
      */
     public ReservaCota reservar(UUID usuarioId, RecursoIA recurso, LocalDate dia, LimiteDeUso limite, int tetoGlobal) {
         Objects.requireNonNull(limite, "limite é obrigatório");
@@ -84,7 +84,7 @@ public class ReservadorCotaIA {
             throw e;
         }
         if (!reservouMes) {
-            var limiteAtingido = new LimiteDiarioAtingidoException(recurso, limiteMes, Periodo.MES);
+            var limiteAtingido = new LimiteAtingidoException(recurso, limiteMes, Periodo.MES);
             devolverGlobal(recurso, dia, limiteAtingido);
             throw limiteAtingido;
         }
