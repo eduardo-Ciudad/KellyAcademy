@@ -1,6 +1,6 @@
 package eduar.studymindredacao.application.usecase;
 
-import eduar.studymindredacao.domain.exception.LimiteDiarioAtingidoException;
+import eduar.studymindredacao.domain.exception.LimiteAtingidoException;
 import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
 import eduar.studymindredacao.domain.model.LimiteDeUso;
 import eduar.studymindredacao.domain.model.enums.Periodo;
@@ -71,7 +71,7 @@ class ReservadorCotaIATest {
         }
 
         assertThatThrownBy(() -> reservador.reservar(ALUNO, RecursoIA.CORRECAO, HOJE, LIMITE_ALUNO, TETO))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                .isInstanceOfSatisfying(LimiteAtingidoException.class, e -> {
                     assertThat(e.getRecurso()).isEqualTo(RecursoIA.CORRECAO);
                     assertThat(e.getLimite()).isEqualTo(LIMITE_ALUNO);
                 });
@@ -164,7 +164,7 @@ class ReservadorCotaIATest {
 
         assertThatThrownBy(() -> new ReservadorCotaIA(global, aluno, mensal)
                 .reservar(ALUNO, RecursoIA.CORRECAO, HOJE, 0, TETO))
-                .isInstanceOf(LimiteDiarioAtingidoException.class)
+                .isInstanceOf(LimiteAtingidoException.class)
                 .satisfies(e -> assertThat(e.getSuppressed()).hasSize(1));
     }
 
@@ -228,7 +228,7 @@ class ReservadorCotaIATest {
 
         assertThatThrownBy(() -> new ReservadorCotaIA(global, aluno, mensal)
                 .reservar(ALUNO, RecursoIA.TRANSCRICAO, HOJE, 0, TETO))
-                .isInstanceOf(LimiteDiarioAtingidoException.class);
+                .isInstanceOf(LimiteAtingidoException.class);
 
         assertThat(global.quantidadeDoDia(RecursoIA.TRANSCRICAO, HOJE)).isZero();
     }
@@ -260,7 +260,7 @@ class ReservadorCotaIATest {
         }
 
         assertThatThrownBy(() -> reservador.reservar(ALUNO, RecursoIA.CORRECAO, HOJE, QUATRO_POR_MES, TETO))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                .isInstanceOfSatisfying(LimiteAtingidoException.class, e -> {
                     assertThat(e.getPeriodo()).isEqualTo(Periodo.MES);
                     assertThat(e.getLimite()).isEqualTo(4);
                     assertThat(e.getRecurso()).isEqualTo(RecursoIA.CORRECAO);
@@ -336,7 +336,7 @@ class ReservadorCotaIATest {
 
         assertThat(reserva.mensal()).isFalse();
         assertThatThrownBy(() -> reservador.reservar(ALUNO, RecursoIA.CORRECAO, HOJE, LimiteDeUso.porDia(1), TETO))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class,
+                .isInstanceOfSatisfying(LimiteAtingidoException.class,
                         e -> assertThat(e.getPeriodo()).isEqualTo(Periodo.DIA));
         assertThat(mensal.contarCorrecoes(ALUNO, MES_DE_HOJE)).isZero();
     }
