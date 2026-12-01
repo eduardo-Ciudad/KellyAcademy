@@ -5,6 +5,8 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import eduar.studymindredacao.domain.model.LimiteDeUso;
+import eduar.studymindredacao.domain.model.enums.Periodo;
 import eduar.studymindredacao.domain.model.enums.Plano;
 import eduar.studymindredacao.domain.model.enums.RecursoIA;
 
@@ -56,10 +58,8 @@ record ConfiguracaoInicial(
         String email = emailHabilitado
                 ? "ligado (" + mailHost + ":" + mailPorta + ", links para " + frontendUrl + ")"
                 : "desligado";
-        return "correções: Grátis " + Plano.GRATIS.limiteDiario(RecursoIA.CORRECAO)
-                + " e Pro " + Plano.PRO.limiteDiario(RecursoIA.CORRECAO) + " por aluno (teto " + correcoesGlobais + "), "
-                + "transcrições: Grátis " + Plano.GRATIS.limiteDiario(RecursoIA.TRANSCRICAO)
-                + " e Pro " + Plano.PRO.limiteDiario(RecursoIA.TRANSCRICAO) + " por aluno (teto " + transcricoesGlobais + "), "
+        return "correções: " + limites(RecursoIA.CORRECAO) + " por aluno (teto " + correcoesGlobais + "), "
+                + "transcrições: " + limites(RecursoIA.TRANSCRICAO) + " por aluno (teto " + transcricoesGlobais + "), "
                 + "modelo " + modelo + ", modelo da transcrição " + modeloTranscricao + ", "
                 + "e-mail " + email;
     }
@@ -130,9 +130,22 @@ record ConfiguracaoInicial(
     }
 
 
-    /** Um teto abaixo do limite do Pro barraria um único aluno Pro antes da cota dele acabar. */
+    /** Ex.: "Grátis 4/mês e Pro 3/dia (10/dia para Pro anterior ao corte)". */
+    private static String limites(RecursoIA recurso) {
+        return "Grátis " + texto(Plano.GRATIS.limite(recurso)) + " e Pro " + texto(Plano.PRO.limite(recurso))
+                + " (" + texto(Plano.LIMITE_PRO_ANTERIOR) + " para Pro anterior ao corte)";
+    }
+
+    private static String texto(LimiteDeUso limite) {
+        return limite.quantidade() + (limite.periodo() == Periodo.MES ? "/mês" : "/dia");
+    }
+
+    /**
+     * Um teto abaixo do maior limite diário de um Pro barraria um único aluno Pro antes da cota dele acabar.
+     * O maior é o do Pro anterior ao corte, que continua valendo para quem já assinava.
+     */
     private static void tetoCobreOPro(int teto, RecursoIA recurso, String nome, List<String> erros) {
-        int limitePro = Plano.PRO.limiteDiario(recurso);
+        int limitePro = Math.max(Plano.PRO.limite(recurso).quantidade(), Plano.LIMITE_PRO_ANTERIOR.quantidade());
         if (teto > 0 && teto < limitePro) {
             erros.add(nome + " deve ser pelo menos " + limitePro + " (limite diário do plano Pro)");
         }
