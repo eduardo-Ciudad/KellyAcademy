@@ -4,7 +4,7 @@ import eduar.studymindredacao.domain.exception.IAOcupadaException;
 import eduar.studymindredacao.domain.exception.IAOcupadaException.Motivo;
 import eduar.studymindredacao.domain.exception.ImagemInvalidaException;
 import eduar.studymindredacao.domain.exception.ImagemNaoReconhecidaException;
-import eduar.studymindredacao.domain.exception.LimiteDiarioAtingidoException;
+import eduar.studymindredacao.domain.exception.LimiteAtingidoException;
 import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
 import eduar.studymindredacao.domain.exception.TranscricaoIAException;
 import eduar.studymindredacao.domain.model.ImagemRedacao;
@@ -121,7 +121,7 @@ class TranscreverRedacaoServiceTest {
         }
 
         assertThatThrownBy(() -> service.transcrever(alunoId, List.of(foto)))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                .isInstanceOfSatisfying(LimiteAtingidoException.class, e -> {
                     assertThat(e.getRecurso()).isEqualTo(RecursoIA.TRANSCRICAO);
                     assertThat(e.getLimite()).isEqualTo(LIMITE);
                 });
@@ -272,7 +272,7 @@ class TranscreverRedacaoServiceTest {
         service.transcrever(alunoId, List.of(foto));
 
         assertThatThrownBy(() -> service.transcrever(alunoId, List.of(foto)))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                .isInstanceOfSatisfying(LimiteAtingidoException.class, e -> {
                     assertThat(e.getLimite()).isEqualTo(2);
                     assertThat(e.getPeriodo()).isEqualTo(Periodo.MES);
                 });
@@ -288,7 +288,7 @@ class TranscreverRedacaoServiceTest {
         }
 
         assertThatThrownBy(() -> service.transcrever(alunoId, List.of(foto)))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                .isInstanceOfSatisfying(LimiteAtingidoException.class, e -> {
                     assertThat(e.getLimite()).isEqualTo(3);
                     assertThat(e.getPeriodo()).isEqualTo(Periodo.DIA);
                 });
@@ -305,7 +305,7 @@ class TranscreverRedacaoServiceTest {
 
         assertThat(uso.usoDoDia(alunoId, HOJE_EM_SP).qtdTranscricoes()).isEqualTo(LIMITE_PRO);
         assertThatThrownBy(() -> service.transcrever(alunoId, List.of(foto)))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class,
+                .isInstanceOfSatisfying(LimiteAtingidoException.class,
                         e -> assertThat(e.getLimite()).isEqualTo(LIMITE_PRO));
         assertThat(ia.chamadas()).hasSize(LIMITE_PRO);
     }
