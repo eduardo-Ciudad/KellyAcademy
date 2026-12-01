@@ -3,7 +3,7 @@ package eduar.studymindredacao.application.usecase;
 import eduar.studymindredacao.domain.exception.AvaliacaoIAException;
 import eduar.studymindredacao.domain.exception.IAOcupadaException;
 import eduar.studymindredacao.domain.exception.IAOcupadaException.Motivo;
-import eduar.studymindredacao.domain.exception.LimiteDiarioAtingidoException;
+import eduar.studymindredacao.domain.exception.LimiteAtingidoException;
 import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
 import eduar.studymindredacao.domain.exception.TemaNaoEncontradoException;
 import eduar.studymindredacao.domain.model.CompetenciaAvaliada;
@@ -155,7 +155,7 @@ class EnviarRedacaoServiceTest {
         }
 
         assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
-                .isInstanceOf(LimiteDiarioAtingidoException.class);
+                .isInstanceOf(LimiteAtingidoException.class);
         assertThat(chamadasIA).hasSize(LIMITE);
         assertThat(redacoes.todas()).hasSize(LIMITE);
     }
@@ -414,7 +414,7 @@ class EnviarRedacaoServiceTest {
         enviarVezes(4);
 
         assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                .isInstanceOfSatisfying(LimiteAtingidoException.class, e -> {
                     assertThat(e.getLimite()).isEqualTo(4);
                     assertThat(e.getPeriodo()).isEqualTo(Periodo.MES);
                 });
@@ -434,7 +434,7 @@ class EnviarRedacaoServiceTest {
         service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO);
 
         assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
-                .isInstanceOf(LimiteDiarioAtingidoException.class);
+                .isInstanceOf(LimiteAtingidoException.class);
         assertThat(chamadasIA).hasSize(1);
     }
 
@@ -444,7 +444,7 @@ class EnviarRedacaoServiceTest {
         enviarVezes(3);
 
         assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
-                .isInstanceOfSatisfying(LimiteDiarioAtingidoException.class, e -> {
+                .isInstanceOfSatisfying(LimiteAtingidoException.class, e -> {
                     assertThat(e.getLimite()).isEqualTo(3);
                     assertThat(e.getPeriodo()).isEqualTo(Periodo.DIA);
                 });
@@ -459,8 +459,8 @@ class EnviarRedacaoServiceTest {
 
         assertThat(uso.usoDoDia(alunoId, HOJE_EM_SP).qtdCorrecoes()).isEqualTo(LIMITE_PRO);
         assertThatThrownBy(() -> service.enviar(alunoId, tema.id(), TipoRedacao.PRATICA, TEXTO, OrigemRedacao.DIGITADO))
-                .isInstanceOf(LimiteDiarioAtingidoException.class)
-                .satisfies(e -> assertThat(((LimiteDiarioAtingidoException) e).getLimite()).isEqualTo(LIMITE_PRO));
+                .isInstanceOf(LimiteAtingidoException.class)
+                .satisfies(e -> assertThat(((LimiteAtingidoException) e).getLimite()).isEqualTo(LIMITE_PRO));
         assertThat(chamadasIA).hasSize(LIMITE_PRO);
     }
 
