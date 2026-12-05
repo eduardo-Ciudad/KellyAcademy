@@ -28,4 +28,16 @@ public interface UsuarioRepositoryPort {
 
     /** Versão atual da sessão, comparada com a do JWT a cada requisição. Vazio se a conta não existe. */
     Optional<Integer> buscarVersaoSessao(UUID id);
+
+    /** Conta já vinculada a esta conta Google (pelo sub, que não muda mesmo se o e-mail do Google mudar). */
+    Optional<Usuario> buscarPorGoogleSub(String sub);
+
+    /**
+     * Vincula a conta Google num UPDATE atômico e confirma o e-mail se ainda não estava (o Google garantiu
+     * que o e-mail é do aluno). Só vincula conta sem vínculo e sub que não está em outra conta.
+     * {@link #salvar(Usuario)} nunca grava nem apaga o vínculo.
+     *
+     * @return true se vinculou; false se a conta não existe, já tem vínculo ou o sub já é de outra conta
+     */
+    boolean vincularGoogle(UUID id, String sub, OffsetDateTime quando);
 }

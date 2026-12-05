@@ -69,4 +69,24 @@ public class UsuarioRepositoryAdapter implements UsuarioRepositoryPort {
     public Optional<Integer> buscarVersaoSessao(UUID id) {
         return id == null ? Optional.empty() : repository.buscarVersaoSessao(id);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Usuario> buscarPorGoogleSub(String sub) {
+        if (sub == null || sub.isBlank()) {
+            return Optional.empty();
+        }
+        return repository.findByGoogleSub(sub).map(UsuarioPersistenceMapper::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public boolean vincularGoogle(UUID id, String sub, OffsetDateTime quando) {
+        Objects.requireNonNull(id, "id é obrigatório");
+        Objects.requireNonNull(quando, "quando é obrigatório");
+        if (sub == null || sub.isBlank()) {
+            throw new IllegalArgumentException("sub é obrigatório");
+        }
+        return repository.vincularGoogle(id, sub, quando) == 1;
+    }
 }

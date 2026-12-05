@@ -58,4 +58,11 @@ public class UsuarioEntity {
 
     @Column(name = "senha_alterada_em", updatable = false)
     private OffsetDateTime senhaAlteradaEm;
+
+    /*
+     * Só leitura no JPA: o vínculo é gravado apenas pelo UPDATE atômico de UsuarioJpaRepository.vincularGoogle.
+     * O Usuario do domínio não carrega o sub, então um salvar() comum apagaria o vínculo se a coluna fosse gravável.
+     */
+    @Column(name = "google_sub", length = 255, insertable = false, updatable = false)
+    private String googleSub;
 }

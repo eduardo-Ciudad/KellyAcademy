@@ -11,6 +11,7 @@ import java.util.UUID;
 
 class UsuarioRepositoryEmMemoria implements UsuarioRepositoryPort {
     private final Map<UUID, Usuario> usuarios = new HashMap<>();
+    private final Map<UUID, String> googleSubs = new HashMap<>();
 
     @Override
     public Usuario salvar(Usuario usuario) {
@@ -58,5 +59,29 @@ class UsuarioRepositoryEmMemoria implements UsuarioRepositoryPort {
     @Override
     public Optional<Integer> buscarVersaoSessao(UUID id) {
         return Optional.ofNullable(usuarios.get(id)).map(Usuario::versaoSessao);
+    }
+
+    @Override
+    public Optional<Usuario> buscarPorGoogleSub(String sub) {
+        return googleSubs.entrySet().stream()
+                .filter(e -> e.getValue().equals(sub))
+                .findFirst()
+                .map(e -> usuarios.get(e.getKey()));
+    }
+
+    /** Mesmas condições do UPDATE do JPA. */
+    @Override
+    public boolean vincularGoogle(UUID id, String sub, OffsetDateTime quando) {
+        var atual = usuarios.get(id);
+        if (atual == null || googleSubs.containsKey(id) || googleSubs.containsValue(sub)) {
+            return false;
+        }
+        googleSubs.put(id, sub);
+        usuarios.put(id, atual.comEmailVerificado(quando));
+        return true;
+    }
+
+    String googleSubDe(UUID id) {
+        return googleSubs.get(id);
     }
 }
