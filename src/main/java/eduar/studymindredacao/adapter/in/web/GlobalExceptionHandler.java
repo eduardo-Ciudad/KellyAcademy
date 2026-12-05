@@ -18,6 +18,7 @@ import eduar.studymindredacao.domain.exception.LimiteTemasPersonalizadosExceptio
 import eduar.studymindredacao.domain.exception.ReenvioMuitoRecenteException;
 import eduar.studymindredacao.domain.exception.UsuarioNaoEncontradoException;
 import eduar.studymindredacao.domain.exception.LimiteGlobalAtingidoException;
+import eduar.studymindredacao.domain.exception.LoginGoogleIndisponivelException;
 import eduar.studymindredacao.domain.exception.PagamentoIndisponivelException;
 import eduar.studymindredacao.domain.exception.RecursoExclusivoProException;
 import eduar.studymindredacao.domain.exception.RedacaoNaoEncontradaException;
@@ -60,6 +61,7 @@ public class GlobalExceptionHandler {
     static final String CODIGO_SENHA_ATUAL_INCORRETA = "SENHA_ATUAL_INCORRETA";
     static final String CODIGO_ASSINATURA_EXISTENTE = "ASSINATURA_EXISTENTE";
     static final String CODIGO_PAGAMENTO_INDISPONIVEL = "PAGAMENTO_INDISPONIVEL";
+    static final String CODIGO_LOGIN_GOOGLE_INDISPONIVEL = "LOGIN_GOOGLE_INDISPONIVEL";
     static final String CODIGO_SEM_CLIENTE_PAGAMENTO = "SEM_CLIENTE_PAGAMENTO";
     static final String CODIGO_PLANO_PRO = "PLANO_PRO_NECESSARIO";
     static final String CODIGO_JULIA_SEM_CORRECAO = "JULIA_SEM_CORRECAO";
@@ -293,6 +295,15 @@ public class GlobalExceptionHandler {
         var problema = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
                 "Pagamento indisponível no momento. Tente novamente em alguns minutos.");
         problema.setProperty("codigo", CODIGO_PAGAMENTO_INDISPONIVEL);
+        return problema;
+    }
+
+    // Mensagem fixa: o motivo técnico (desligado ou Google fora do ar) fica só no log do adapter
+    @ExceptionHandler(LoginGoogleIndisponivelException.class)
+    public ProblemDetail loginGoogleIndisponivel(LoginGoogleIndisponivelException ex) {
+        var problema = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "Login com Google indisponível no momento. Entre com e-mail e senha ou tente novamente em alguns minutos.");
+        problema.setProperty("codigo", CODIGO_LOGIN_GOOGLE_INDISPONIVEL);
         return problema;
     }
 

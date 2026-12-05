@@ -37,7 +37,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST,
                                 "/auth/cadastro", "/auth/login", "/auth/verificar-email", "/auth/reenviar-verificacao",
-                                "/auth/esqueci-senha", "/auth/redefinir-senha"
+                                "/auth/esqueci-senha", "/auth/redefinir-senha", "/auth/google"
                         ).permitAll()
                         // Sem JWT: o Stripe se identifica pelo header Stripe-Signature (HMAC), conferido no caso de uso
                         .requestMatchers(HttpMethod.POST, "/webhooks/stripe").permitAll()

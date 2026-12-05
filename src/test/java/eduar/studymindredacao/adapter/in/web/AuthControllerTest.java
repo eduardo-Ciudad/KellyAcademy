@@ -2,12 +2,17 @@ package eduar.studymindredacao.adapter.in.web;
 
 import eduar.studymindredacao.adapter.in.web.security.LimitadorDeTentativas;
 import eduar.studymindredacao.adapter.in.web.security.SecurityConfig;
+import eduar.studymindredacao.application.usecase.AutenticarComGoogleService;
 import eduar.studymindredacao.application.usecase.AutenticarUsuarioService;
 import eduar.studymindredacao.application.usecase.CadastrarUsuarioService;
 import eduar.studymindredacao.application.usecase.RedefinicaoSenhaService;
 import eduar.studymindredacao.application.usecase.ValidarSessaoService;
 import eduar.studymindredacao.application.usecase.VerificacaoEmailService;
+import eduar.studymindredacao.domain.exception.CadastroFechadoException;
+import eduar.studymindredacao.domain.exception.CredenciaisInvalidasException;
 import eduar.studymindredacao.domain.exception.EmailNaoVerificadoException;
+import eduar.studymindredacao.domain.exception.LoginGoogleIndisponivelException;
+import eduar.studymindredacao.domain.model.TokenGerado;
 import eduar.studymindredacao.domain.exception.TokenInvalidoException;
 import eduar.studymindredacao.domain.model.Usuario;
 import eduar.studymindredacao.domain.model.enums.Role;
@@ -70,6 +75,8 @@ class AuthControllerTest {
     private RedefinicaoSenhaService redefinicaoSenha;
     @MockitoBean
     private ValidarSessaoService validarSessao;
+    @MockitoBean
+    private AutenticarComGoogleService autenticarComGoogle;
 
     private static RequestPostProcessor ip(String endereco) {
         return requisicao -> {
@@ -309,5 +316,69 @@ class AuthControllerTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
         verify(redefinicaoSenha, never()).redefinir(org.mockito.ArgumentMatchers.eq("mais-um"), anyString());
+    }
+
+    // ---------- POST /auth/google ----------
+
+    @Test
+    void loginComGoogleEhPublicoEDevolveOMesmoTokenDoLogin() throws Exception {
+        when(autenticarComGoogle.autenticar("id-token-google"))
+                .thenReturn(new TokenGerado("a.b.c", java.time.Instant.now().plusSeconds(3600)));
+
+        mvc.perform(json("/auth/google", "{\"credential\":\"id-token-google\"}", "10.0.9.1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("a.b.c"))
+                .andExpect(jsonPath("$.tipo").value("Bearer"));
+    }
+
+    @Test
+    void loginComGoogleSemCredentialOuGrandeDemaisResponde400SemChamarOCasoDeUso() throws Exception {
+        mvc.perform(json("/auth/google", "{}", "10.0.9.2")).andExpect(status().isBadRequest());
+        mvc.perform(json("/auth/google", "{\"credential\":\"  \"}", "10.0.9.2")).andExpect(status().isBadRequest());
+        mvc.perform(json("/auth/google", "{\"credential\":\"" + "x".repeat(4097) + "\"}", "10.0.9.2"))
+                .andExpect(status().isBadRequest());
+
+        verify(autenticarComGoogle, never()).autenticar(anyString());
+    }
+
+    @Test
+    void loginComGoogleComTokenInvalidoResponde401() throws Exception {
+        when(autenticarComGoogle.autenticar("falso")).thenThrow(new CredenciaisInvalidasException());
+
+        mvc.perform(json("/auth/google", "{\"credential\":\"falso\"}", "10.0.9.3"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void loginComGoogleComCadastroFechadoResponde403() throws Exception {
+        when(autenticarComGoogle.autenticar("de-fora")).thenThrow(new CadastroFechadoException());
+
+        mvc.perform(json("/auth/google", "{\"credential\":\"de-fora\"}", "10.0.9.4"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void loginComGoogleIndisponivelResponde503ComCodigo() throws Exception {
+        when(autenticarComGoogle.autenticar("qualquer")).thenThrow(new LoginGoogleIndisponivelException("desligado"));
+
+        mvc.perform(json("/auth/google", "{\"credential\":\"qualquer\"}", "10.0.9.5"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.codigo").value("LOGIN_GOOGLE_INDISPONIVEL"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("desligado"))));
+    }
+
+    @Test
+    void loginComGoogleTemLimiteDeTentativasPorIp() throws Exception {
+        when(autenticarComGoogle.autenticar(anyString()))
+                .thenReturn(new TokenGerado("a.b.c", java.time.Instant.now().plusSeconds(3600)));
+        for (int i = 0; i < AuthController.GOOGLE_POR_IP_POR_MINUTO; i++) {
+            mvc.perform(json("/auth/google", "{\"credential\":\"t" + i + "\"}", "10.0.9.6"))
+                    .andExpect(status().isOk());
+        }
+
+        mvc.perform(json("/auth/google", "{\"credential\":\"mais-um\"}", "10.0.9.6"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+        verify(autenticarComGoogle, never()).autenticar("mais-um");
     }
 }
